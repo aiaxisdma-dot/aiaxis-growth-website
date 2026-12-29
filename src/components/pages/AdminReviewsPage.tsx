@@ -9,7 +9,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  ADMIN_EMAIL,
   deleteReviewById,
   isVerifiedAdmin,
   setReviewModerationStatus,
@@ -79,10 +78,26 @@ export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
     try {
       await signInAdminWithGoogle();
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
       if (err instanceof Error && err.message === 'UNAUTHORIZED_ADMIN_EMAIL') {
-        setAuthError(`Access denied — only ${ADMIN_EMAIL} can sign in to approve reviews.`);
+        setAuthError('Access denied — only the authorized owner account can sign in to approve reviews.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `This domain (${window.location.hostname}) is not yet authorized in Firebase Authentication. Add it under Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.');
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Sign-in popup was closed before completing. Please try again.');
       } else {
-        setAuthError('Google sign-in could not complete. Please allow popups and try again.');
+        setAuthError(
+          code
+            ? `Google sign-in could not complete (${code}). Please try again.`
+            : 'Google sign-in could not complete. Please allow popups and try again.'
+        );
       }
     }
   };
@@ -171,7 +186,7 @@ export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
                 Owner Sign-In Required
               </h2>
               <p className="text-sm text-[#4D5A73] leading-relaxed">
-                Sign in with <strong>{ADMIN_EMAIL}</strong> using Google to review, approve, or remove submitted client reviews.
+                Sign in with the authorized owner Google account to review, approve, or remove submitted client reviews.
               </p>
             </div>
             {authError ? (
@@ -194,7 +209,7 @@ export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
               Access Restricted
             </h2>
             <p className="text-sm text-[#4D5A73] leading-relaxed">
-              Signed in as <strong>{user.email}</strong>. Only <strong>{ADMIN_EMAIL}</strong> can approve or delete website reviews.
+              Signed in as <strong>{user.email}</strong>. Only the authorized owner account can approve or delete website reviews.
             </p>
             <button
               type="button"

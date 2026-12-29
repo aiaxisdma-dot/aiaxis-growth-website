@@ -32,7 +32,6 @@ export const ADMIN_EMAIL = 'aiaxisdma@gmail.com';
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: 'select_account',
-  login_hint: ADMIN_EMAIL,
 });
 
 export enum OperationType {
