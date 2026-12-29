@@ -1,0 +1,6 @@
+{
+  "name": "AiAxis — Digital Growth Agency",
+  "description": "Digital growth partner helping small businesses build stronger online presence through websites, digital marketing, SEO, creative production, lead generation, and AI automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

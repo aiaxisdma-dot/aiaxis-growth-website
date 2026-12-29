@@ -1,0 +1,283 @@
+import { initializeApp } from 'firebase/app';
+import {
+  GoogleAuthProvider,
+  getAuth,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocFromServer,
+  getFirestore,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  type Timestamp,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const ADMIN_EMAIL = 'aiaxisdma@gmail.com';
+
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({
+  prompt: 'select_account',
+  login_hint: ADMIN_EMAIL,
+});
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export function isVerifiedAdmin(user: User | null): boolean {
+  return Boolean(user && user.email === ADMIN_EMAIL && user.emailVerified);
+}
+
+export function subscribeToAuth(callback: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInAdminWithGoogle(): Promise<User> {
+  const cred = await signInWithPopup(auth, googleProvider);
+  if (!isVerifiedAdmin(cred.user)) {
+    await signOut(auth);
+    throw new Error('UNAUTHORIZED_ADMIN_EMAIL');
+  }
+  return cred.user;
+}
+
+export async function signOutAdmin(): Promise<void> {
+  await signOut(auth);
+}
+
+let connectionTested = false;
+export async function testConnection(): Promise<void> {
+  if (connectionTested) return;
+  connectionTested = true;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+export type ReviewStatus = 'pending' | 'approved';
+
+export interface PublishedReviewRecord {
+  id: string;
+  name: string;
+  service: string;
+  quote: string;
+  status: ReviewStatus;
+  createdAt: Timestamp | null;
+}
+
+export interface NewReviewInput {
+  name: string;
+  service?: string;
+  quote: string;
+}
+
+export const REVIEWS_COLLECTION = 'reviews';
+
+function mapReviewDoc(id: string, raw: Record<string, unknown>): PublishedReviewRecord {
+  const rawStatus = raw.status;
+  return {
+    id,
+    name: typeof raw.name === 'string' ? raw.name : 'Client',
+    service: typeof raw.serviceName === 'string' ? raw.serviceName : '',
+    quote: typeof raw.quote === 'string' ? raw.quote : '',
+    status: rawStatus === 'approved' ? 'approved' : 'pending',
+    createdAt: (raw.createdAt as Timestamp | undefined) ?? null,
+  };
+}
+
+function getMillis(ts: Timestamp | null): number {
+  if (!ts || typeof ts.toMillis !== 'function') return 0;
+  return ts.toMillis();
+}
+
+export function subscribeToReviews(
+  onData: (reviews: PublishedReviewRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = REVIEWS_COLLECTION;
+  const reviewsQuery = query(
+    collection(db, path),
+    where('status', '==', 'approved'),
+    limit(30)
+  );
+
+  return onSnapshot(
+    reviewsQuery,
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((snap) => mapReviewDoc(snap.id, snap.data() as Record<string, unknown>))
+        .sort((a, b) => getMillis(b.createdAt) - getMillis(a.createdAt));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export function subscribeToAllReviewsForAdmin(
+  onData: (reviews: PublishedReviewRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = REVIEWS_COLLECTION;
+  const adminQuery = query(collection(db, path), limit(100));
+
+  return onSnapshot(
+    adminQuery,
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((snap) => mapReviewDoc(snap.id, snap.data() as Record<string, unknown>))
+        .sort((a, b) => {
+          if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+          return getMillis(b.createdAt) - getMillis(a.createdAt);
+        });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function publishReview(input: NewReviewInput): Promise<string> {
+  const name = input.name.trim();
+  const quote = input.quote.trim();
+  const serviceName = (input.service ?? '').trim();
+
+  if (name.length < 2 || name.length > 60) {
+    throw new Error('Please enter your name (2 to 60 characters).');
+  }
+  if (quote.length < 10 || quote.length > 500) {
+    throw new Error('Please write a review between 10 and 500 characters.');
+  }
+  if (serviceName.length > 80) {
+    throw new Error('Selected service label is too long.');
+  }
+
+  const payload: {
+    name: string;
+    quote: string;
+    serviceName?: string;
+    status: 'pending';
+    createdAt: ReturnType<typeof serverTimestamp>;
+  } = {
+    name,
+    quote,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  };
+
+  if (serviceName) {
+    payload.serviceName = serviceName;
+  }
+
+  try {
+    const ref = await addDoc(collection(db, REVIEWS_COLLECTION), payload);
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, REVIEWS_COLLECTION);
+  }
+}
+
+export async function setReviewModerationStatus(
+  reviewId: string,
+  nextStatus: ReviewStatus
+): Promise<void> {
+  const path = `${REVIEWS_COLLECTION}/${reviewId}`;
+  try {
+    await updateDoc(doc(db, REVIEWS_COLLECTION, reviewId), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteReviewById(reviewId: string): Promise<void> {
+  const path = `${REVIEWS_COLLECTION}/${reviewId}`;
+  try {
+    await deleteDoc(doc(db, REVIEWS_COLLECTION, reviewId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

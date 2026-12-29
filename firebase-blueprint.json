@@ -1,0 +1,50 @@
+{
+  "entities": {
+    "Review": {
+      "title": "Client Review",
+      "description": "Website review submitted by a visitor into a pending approval queue before public display.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Reviewer display name shown publicly after approval.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "serviceName": {
+          "type": "string",
+          "description": "Optional AiAxis service category related to the review.",
+          "maxLength": 80
+        },
+        "quote": {
+          "type": "string",
+          "description": "Review text content.",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved"],
+          "description": "Moderation state. Visitors can only create pending reviews; only admin can approve."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp verified against request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned moderation update timestamp verified against request.time."
+        }
+      },
+      "required": ["name", "quote", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Moderated reviews collection. Public reads return approved reviews only; admin manages pending approvals."
+    }
+  }
+}

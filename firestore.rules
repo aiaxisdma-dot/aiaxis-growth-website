@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'aiaxisdma@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidReviewCreate(data) {
+      return data.keys().hasAll(['name', 'quote', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'serviceName', 'quote', 'status', 'createdAt'])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 60
+        && (!('serviceName' in data) || (data.serviceName is string && data.serviceName.size() <= 80))
+        && data.quote is string
+        && data.quote.size() >= 10
+        && data.quote.size() <= 500
+        && data.status == 'pending'
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidReviewUpdate(data) {
+      return data.keys().hasAll(['name', 'quote', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'serviceName', 'quote', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 60
+        && (!('serviceName' in data) || (data.serviceName is string && data.serviceName.size() <= 80))
+        && data.quote is string
+        && data.quote.size() >= 10
+        && data.quote.size() <= 500
+        && data.status in ['pending', 'approved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Moderated client reviews:
+    // - Anyone can submit a new review as status='pending' (never self-approved).
+    // - Public visitors can read/list ONLY status='approved' reviews.
+    // - Only verified admin (aiaxisdma@gmail.com) can list pending reviews, approve/unpublish, or delete.
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId)
+        && (existing().status == 'approved' || isAdmin());
+
+      allow list: if (request.query.limit <= 30 && existing().status == 'approved')
+        || (isAdmin() && request.query.limit <= 100);
+
+      allow create: if isValidId(reviewId)
+        && isValidReviewCreate(incoming());
+
+      allow update: if isAdmin()
+        && isValidId(reviewId)
+        && isValidReviewUpdate(incoming())
+        && incoming().name == existing().name
+        && incoming().quote == existing().quote
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin()
+        && isValidId(reviewId);
+    }
+  }
+}

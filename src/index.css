@@ -1,0 +1,315 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #051635;
+  --color-obsidian: #071022;
+  --color-royal: #0037b1;
+  --color-bright: #0062fd;
+  --color-cobalt: #0c47ff;
+  --color-lime: #dffa05;
+  --color-paper: #ffffff;
+  --color-canvas: #f6f7fa;
+  --color-rule: #d9dee8;
+  --color-mist: #eaeaea;
+
+  --font-poster: "Anton", Impact, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-body: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --ax-navy: #051635;
+  --ax-obsidian: #071022;
+  --ax-royal: #0037b1;
+  --ax-bright: #0062fd;
+  --ax-lime: #dffa05;
+  --ax-canvas: #f6f7fa;
+  --ax-rule: #d9dee8;
+  --ax-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    scroll-behavior: smooth;
+    background-color: var(--ax-canvas);
+    color: var(--ax-navy);
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+    background-color: var(--ax-canvas);
+    color: var(--ax-navy);
+  }
+
+  button,
+  a {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ax-bright);
+    outline-offset: 3px;
+  }
+}
+
+.ax-container {
+  width: 100%;
+  max-width: 1400px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(1rem, 2.8vw, 2.5rem);
+  padding-right: clamp(1rem, 2.8vw, 2.5rem);
+}
+
+/* Monumental poster headlines inspired by OFFCUT / KUYA / AURELIA */
+.ax-poster-hero {
+  font-family: var(--font-poster);
+  font-size: clamp(3.3rem, 9.6vw, 8.35rem);
+  line-height: 0.99;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+
+.ax-poster-page {
+  font-family: var(--font-poster);
+  font-size: clamp(2.8rem, 6.8vw, 5.75rem);
+  line-height: 0.94;
+  letter-spacing: 0em;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+
+.ax-poster-section {
+  font-family: var(--font-poster);
+  font-size: clamp(2.2rem, 4.8vw, 4.25rem);
+  line-height: 0.96;
+  letter-spacing: 0em;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+
+.ax-serif-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  text-transform: none;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.ax-wordmark-giant {
+  font-family: var(--font-poster);
+  font-size: clamp(4.2rem, 22.5vw, 21rem);
+  line-height: 0.8;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  font-weight: 400;
+  user-select: none;
+}
+
+.ax-index {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Architectural Swiss vertical column lines (KBS energy) */
+.ax-swiss-lines {
+  background-image: linear-gradient(
+    to right,
+    rgba(5, 22, 53, 0.065) 1px,
+    transparent 1px
+  );
+  background-size: 20% 100%;
+}
+
+.ax-dark-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.ax-soft-dots {
+  background-image: radial-gradient(rgba(5, 22, 53, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Kinetic lime marquee ribbon (AURELIA energy) */
+@keyframes axMarquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.ax-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: axMarquee 26s linear infinite;
+}
+
+.ax-marquee-wrap:hover .ax-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Kinetic text outline (AURELIA statement block) */
+.ax-text-stroke-white {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.85);
+}
+
+.ax-link-underline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ax-link-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 100%;
+  height: 1.5px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 240ms var(--ax-ease);
+}
+
+.ax-link-underline:hover::after,
+.ax-link-underline:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.ax-reveal {
+  animation: axRise 460ms var(--ax-ease) both;
+}
+
+@keyframes axRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Giant cropped ruled band typography (dots and lines energy) */
+.ax-ruled-word {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2.8rem, 8.6vw, 7.2rem);
+  line-height: 0.78;
+  letter-spacing: -0.045em;
+  text-transform: lowercase;
+}
+
+/* Hero orbital growth engine animations */
+@keyframes axOrbitCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes axOrbitCCW {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes axBeaconPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.42);
+    opacity: 0.25;
+  }
+}
+
+@keyframes axProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes axStepSwap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ax-orbit-cw {
+  transform-box: view-box;
+  transform-origin: 70px 70px;
+  animation: axOrbitCW 26s linear infinite;
+}
+
+.ax-orbit-ccw {
+  transform-box: view-box;
+  transform-origin: 70px 70px;
+  animation: axOrbitCCW 18s linear infinite;
+}
+
+.ax-orbit-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: axBeaconPulse 2.4s ease-in-out infinite;
+}
+
+.ax-orbit-progress {
+  transform-origin: left center;
+  animation: axProgressFill 3s linear forwards;
+}
+
+.ax-step-swap {
+  animation: axStepSwap 360ms var(--ax-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .ax-reveal,
+  .ax-marquee-track,
+  .ax-orbit-cw,
+  .ax-orbit-ccw,
+  .ax-orbit-pulse,
+  .ax-orbit-progress,
+  .ax-step-swap {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
