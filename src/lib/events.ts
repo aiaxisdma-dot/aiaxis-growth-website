@@ -161,13 +161,16 @@ export function sortEventsForPublic(events: EventItem[]): EventItem[] {
   });
 }
 
-export function getActiveUpcomingSpotlight(events: EventItem[], todayIso?: string): EventItem | null {
-  const candidates = sortEventsForPublic(
+export function getActiveUpcomingEvents(events: EventItem[], todayIso?: string): EventItem[] {
+  return sortEventsForPublic(
     events.filter(
       (item) => item.status === 'upcoming' && !isEventDatePast(item.eventDate, todayIso)
     )
   );
-  return candidates[0] ?? null;
+}
+
+export function getActiveUpcomingSpotlight(events: EventItem[], todayIso?: string): EventItem | null {
+  return getActiveUpcomingEvents(events, todayIso)[0] ?? null;
 }
 
 export function getEventPhotos(item: EventItem): string[] {

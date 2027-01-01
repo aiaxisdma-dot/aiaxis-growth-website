@@ -19,6 +19,7 @@ import {
   extractYouTubeId,
   filterVisibleEvents,
   formatEventDate,
+  getActiveUpcomingEvents,
   getActiveUpcomingSpotlight,
   isEventDatePast,
   isSafeHttpsUrl,
@@ -218,5 +219,26 @@ test('event filtering, date formatting, and spotlight expiry work deterministica
   assert.equal(filterVisibleEvents(sample, 'videos').length, 1);
   assert.equal(getActiveUpcomingSpotlight(sample, '2027-01-01')?.id, 'u-next');
   assert.equal(getActiveUpcomingSpotlight(sample, '2027-05-01'), null);
+
+  const multiple: EventItem[] = [
+    ...sample,
+    {
+      id: 'u-sooner',
+      title: 'Sooner Workshop',
+      category: 'program',
+      status: 'upcoming',
+      eventDate: '2027-01-15',
+      location: 'HQ',
+      summary: 'Happens first.',
+      imageUrl: '',
+      galleryUrls: [],
+      videoUrl: '',
+      registrationUrl: '',
+    },
+  ];
+  assert.deepEqual(
+    getActiveUpcomingEvents(multiple, '2027-01-01').map((e) => e.id),
+    ['u-sooner', 'u-next']
+  );
 });
 
