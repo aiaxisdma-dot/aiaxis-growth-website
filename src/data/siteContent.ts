@@ -1,4 +1,5 @@
 import type { ServiceSlug } from '../lib/routing';
+import type { EventItem } from '../lib/events';
 
 export const BRAND_MEDIA = {
   studioInterior: '/assets/webp/about_studio.webp',
@@ -45,6 +46,7 @@ export const MAIN_NAV = [
   { label: 'About', path: '/about/' },
   { label: 'Services', path: '/services/', hasDropdown: true },
   { label: 'Portfolio', path: '/portfolio/' },
+  { label: 'Events', path: '/events/' },
   { label: 'Founder', path: '/founder/' },
   { label: 'Contact', path: '/contact/' },
 ] as const;
@@ -863,4 +865,28 @@ export const CLIENT_REVIEWS: ClientReviewSlot[] = [
     tone: 'royal',
   },
 ];
+
+/**
+ * Optional static events/workshops curated directly in repo (Option B — WebP images).
+ * Live events added from mobile in /admin/ automatically appear alongside these.
+ * Left empty by default so no fabricated events are shown.
+ */
+export const STATIC_EVENTS: EventItem[] = [
+  {
+    id: 'workshop-turn-words-into-money-2027-01',
+    title: 'Turn the Words You Speak Into Money',
+    category: 'workshop',
+    status: 'upcoming',
+    eventDate: '2027-01-02',
+    location: '11:00 AM – 4:00 PM · AiAxis Office, Main Training Room / HQ',
+    summary:
+      'Join our on-site one-day training session on turning calls into clients. Learn • Strategize • Grow. Facilitator: Kashif Wazir, Growth Director.',
+    imageUrl: '/assets/webp/event_turn_words_money.webp',
+    galleryUrls: [],
+    videoUrl: '',
+    registrationUrl: '',
+    source: 'static',
+  },
+];
+
 

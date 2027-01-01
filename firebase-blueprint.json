@@ -39,12 +39,85 @@
         }
       },
       "required": ["name", "quote", "status", "createdAt"]
+    },
+    "Event": {
+      "title": "Workshop, Program or Event",
+      "description": "Owner-managed AiAxis workshops, programs, upcoming events, photo albums, and YouTube video highlights.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Headline for the workshop, program, event, or video.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["workshop", "program", "event", "video"],
+          "description": "Event classification for filtering."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "past", "hidden"],
+          "description": "Visibility state. Public visitors see upcoming and past items only."
+        },
+        "eventDate": {
+          "type": "string",
+          "description": "Optional ISO date (YYYY-MM-DD) or short date label.",
+          "maxLength": 40
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional city, venue, or Online label.",
+          "maxLength": 100
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short description shown on the Events page.",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional HTTPS or local /assets/ cover photo URL.",
+          "maxLength": 500
+        },
+        "galleryUrls": {
+          "type": "array",
+          "description": "Optional additional event photo URLs (max 6)."
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "Optional HTTPS YouTube video URL for fast click-to-play embeds.",
+          "maxLength": 500
+        },
+        "registrationUrl": {
+          "type": "string",
+          "description": "Optional HTTPS external registration form link.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp verified against request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned update timestamp verified against request.time."
+        }
+      },
+      "required": ["title", "category", "status", "summary", "createdAt"]
     }
   },
   "firestore": {
     "/reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/Review" },
       "description": "Moderated reviews collection. Public reads return approved reviews only; admin manages pending approvals."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Workshops, programs, upcoming events, photos, and videos. Public reads return upcoming and past items only; only verified admin writes."
     }
   }
 }

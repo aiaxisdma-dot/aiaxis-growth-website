@@ -23,6 +23,14 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  isSafeHttpsUrl,
+  isSafeMediaUrl,
+  sortEventsForPublic,
+  type EventCategory,
+  type EventItem,
+  type EventStatus,
+} from './events';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -280,3 +288,206 @@ export async function deleteReviewById(reviewId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export const EVENTS_COLLECTION = 'events';
+
+export interface EventMutationInput {
+  title: string;
+  category: EventCategory;
+  status: EventStatus;
+  eventDate?: string;
+  location?: string;
+  summary: string;
+  imageUrl?: string;
+  galleryUrls?: string[];
+  videoUrl?: string;
+  registrationUrl?: string;
+}
+
+function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
+  const rawCategory = raw.category;
+  const category: EventCategory =
+    rawCategory === 'workshop' || rawCategory === 'program' || rawCategory === 'video'
+      ? rawCategory
+      : 'event';
+
+  const rawStatus = raw.status;
+  const status: EventStatus =
+    rawStatus === 'upcoming' || rawStatus === 'past' ? rawStatus : 'hidden';
+
+  const galleryRaw = Array.isArray(raw.galleryUrls) ? raw.galleryUrls : [];
+  const galleryUrls = galleryRaw
+    .filter((item): item is string => typeof item === 'string' && isSafeMediaUrl(item))
+    .slice(0, 6);
+
+  const imageUrl = typeof raw.imageUrl === 'string' && isSafeMediaUrl(raw.imageUrl) ? raw.imageUrl : '';
+  const videoUrl = typeof raw.videoUrl === 'string' && isSafeHttpsUrl(raw.videoUrl) ? raw.videoUrl : '';
+  const registrationUrl =
+    typeof raw.registrationUrl === 'string' && isSafeHttpsUrl(raw.registrationUrl)
+      ? raw.registrationUrl
+      : '';
+
+  return {
+    id,
+    title: typeof raw.title === 'string' ? raw.title : 'AiAxis Event',
+    category,
+    status,
+    eventDate: typeof raw.eventDate === 'string' ? raw.eventDate : '',
+    location: typeof raw.location === 'string' ? raw.location : '',
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+    imageUrl,
+    galleryUrls,
+    videoUrl,
+    registrationUrl,
+    source: 'live',
+    createdAtMs: getMillis((raw.createdAt as Timestamp | undefined) ?? null),
+  };
+}
+
+function sanitizeEventPayload(input: EventMutationInput) {
+  const title = input.title.trim();
+  const summary = input.summary.trim();
+  const eventDate = (input.eventDate ?? '').trim();
+  const location = (input.location ?? '').trim();
+  const imageUrl = (input.imageUrl ?? '').trim();
+  const videoUrl = (input.videoUrl ?? '').trim();
+  const registrationUrl = (input.registrationUrl ?? '').trim();
+  const galleryUrls = (input.galleryUrls ?? [])
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+
+  if (title.length < 3 || title.length > 120) {
+    throw new Error('Title must be between 3 and 120 characters.');
+  }
+  if (summary.length < 10 || summary.length > 600) {
+    throw new Error('Summary must be between 10 and 600 characters.');
+  }
+  if (eventDate.length > 40) {
+    throw new Error('Date label must be under 40 characters.');
+  }
+  if (location.length > 100) {
+    throw new Error('Location must be under 100 characters.');
+  }
+  if (imageUrl && !isSafeMediaUrl(imageUrl)) {
+    throw new Error('Cover photo URL must start with https:// or /assets/.');
+  }
+  if (galleryUrls.some((u) => !isSafeMediaUrl(u))) {
+    throw new Error('Every gallery photo URL must start with https:// or /assets/.');
+  }
+  if (videoUrl && !isSafeHttpsUrl(videoUrl)) {
+    throw new Error('Video URL must start with https://.');
+  }
+  if (registrationUrl && !isSafeHttpsUrl(registrationUrl)) {
+    throw new Error('Registration link must start with https://.');
+  }
+
+  return {
+    title,
+    category: input.category,
+    status: input.status,
+    eventDate,
+    location,
+    summary,
+    imageUrl,
+    galleryUrls,
+    videoUrl,
+    registrationUrl,
+  };
+}
+
+export function subscribeToPublicEvents(
+  onData: (events: EventItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = EVENTS_COLLECTION;
+  const eventsQuery = query(
+    collection(db, path),
+    where('status', 'in', ['upcoming', 'past']),
+    limit(40)
+  );
+
+  return onSnapshot(
+    eventsQuery,
+    (snapshot) => {
+      const items = snapshot.docs.map((snap) =>
+        mapEventDoc(snap.id, snap.data() as Record<string, unknown>)
+      );
+      onData(sortEventsForPublic(items));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export function subscribeToAllEventsForAdmin(
+  onData: (events: EventItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = EVENTS_COLLECTION;
+  const adminQuery = query(collection(db, path), limit(100));
+
+  return onSnapshot(
+    adminQuery,
+    (snapshot) => {
+      const items = snapshot.docs.map((snap) =>
+        mapEventDoc(snap.id, snap.data() as Record<string, unknown>)
+      );
+      onData(
+        items.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+      );
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function createEventItem(input: EventMutationInput): Promise<string> {
+  const clean = sanitizeEventPayload(input);
+  try {
+    const ref = await addDoc(collection(db, EVENTS_COLLECTION), {
+      ...clean,
+      createdAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, EVENTS_COLLECTION);
+  }
+}
+
+export async function updateEventItem(eventId: string, input: EventMutationInput): Promise<void> {
+  const clean = sanitizeEventPayload(input);
+  const path = `${EVENTS_COLLECTION}/${eventId}`;
+  try {
+    await updateDoc(doc(db, EVENTS_COLLECTION, eventId), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteEventById(eventId: string): Promise<void> {
+  const path = `${EVENTS_COLLECTION}/${eventId}`;
+  try {
+    await deleteDoc(doc(db, EVENTS_COLLECTION, eventId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

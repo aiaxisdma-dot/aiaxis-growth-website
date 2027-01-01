@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, MessageSquarePlus, Send, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  MapPin,
+  MessageSquare,
+  MessageSquarePlus,
+  Send,
+  X,
+} from 'lucide-react';
 import {
   BRAND_MEDIA,
   CLIENT_REVIEWS,
@@ -7,11 +18,20 @@ import {
   HOME_FAQS,
   PORTFOLIO_ITEMS,
   SITE_INFO,
+  STATIC_EVENTS,
   type ClientReviewSlot,
 } from '../../data/siteContent';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import {
+  EVENT_CATEGORY_LABELS,
+  formatEventDate,
+  getActiveUpcomingSpotlight,
+  isSafeMediaUrl,
+  type EventItem,
+} from '../../lib/events';
+import {
   publishReview,
+  subscribeToPublicEvents,
   subscribeToReviews,
   testConnection,
   type PublishedReviewRecord,
@@ -25,6 +45,7 @@ import {
   SectionKicker,
 } from '../ui/Primitives';
 import { FounderPortraitFrame, HeroGrowthOrbit, RuledGrowthStack } from '../ui/ServiceVisuals';
+import { UpcomingEventPopup } from '../ui/UpcomingEventPopup';
 
 interface HomePageProps {
   onNavigate: (path: string) => void;
@@ -52,6 +73,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const [reviewError, setReviewError] = useState<string>('');
   const [reviewSuccess, setReviewSuccess] = useState<boolean>(false);
   const [activeReviewSlide, setActiveReviewSlide] = useState<number>(0);
+  const [publicEvents, setPublicEvents] = useState<EventItem[]>([]);
   const reviewsTrackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -68,8 +90,17 @@ export function HomePage({ onNavigate }: HomePageProps) {
         setReviewError('Live reviews could not load right now.');
       }
     );
-    return unsubscribe;
+    const unsubEvents = subscribeToPublicEvents(
+      (items) => setPublicEvents(items),
+      () => setPublicEvents([])
+    );
+    return () => {
+      unsubscribe();
+      unsubEvents();
+    };
   }, []);
+
+  const upcomingSpotlight = getActiveUpcomingSpotlight([...publicEvents, ...STATIC_EVENTS]);
 
   const displayedReviews: ClientReviewSlot[] = (() => {
     const tones: Array<'light' | 'navy' | 'royal'> = ['light', 'navy', 'royal'];
@@ -281,6 +312,117 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
         </div>
       </section>
+
+      {/* Redesigned Upcoming Event Editorial Spotlight (auto-hides when no active upcoming event exists) */}
+      {upcomingSpotlight ? (() => {
+        const formattedDate = formatEventDate(upcomingSpotlight.eventDate);
+        const dateParts = upcomingSpotlight.eventDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const monthShort = dateParts
+          ? new Date(Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])))
+              .toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+              .toUpperCase()
+          : '';
+        const dayNum = dateParts ? dateParts[3] : '';
+        const yearNum = dateParts ? dateParts[1] : '';
+        const hasPoster = Boolean(
+          upcomingSpotlight.imageUrl && isSafeMediaUrl(upcomingSpotlight.imageUrl)
+        );
+        const spotlightWaHref = buildWhatsAppUrl(
+          `Hello AiAxis, I would like to reserve a seat for "${upcomingSpotlight.title}"${formattedDate ? ` (${formattedDate})` : ''}.`
+        );
+
+        return (
+          <section className="ax-container pt-2 pb-4 md:pt-4 md:pb-6">
+            <div className="rounded-[24px] overflow-hidden bg-[#051635] text-white border border-[#0062FD]/35 shadow-[0_20px_50px_rgba(5,22,53,0.18)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              {/* Left visual poster thumbnail + Bold Date Block */}
+              <div className="lg:col-span-4 bg-gradient-to-br from-[#0037B1] to-[#051635] p-5 sm:p-6 flex items-center gap-4 border-b lg:border-b-0 lg:border-r border-white/12">
+                {hasPoster ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/events/')}
+                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-[#07142C] border border-white/20 shrink-0 hover:scale-[1.03] transition-transform"
+                    aria-label={`Open ${upcomingSpotlight.title}`}
+                  >
+                    <img
+                      src={upcomingSpotlight.imageUrl}
+                      alt={upcomingSpotlight.title}
+                      className="w-full h-full object-contain"
+                    />
+                  </button>
+                ) : null}
+
+                {monthShort && dayNum ? (
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#DFFA05]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#DFFA05]" aria-hidden="true" />
+                      {EVENT_CATEGORY_LABELS[upcomingSpotlight.category]}
+                    </span>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="font-poster text-4xl sm:text-5xl leading-none text-white tabular-nums">
+                        {dayNum}
+                      </span>
+                      <div className="leading-tight">
+                        <span className="block font-poster text-lg uppercase text-[#DFFA05] leading-none">
+                          {monthShort}
+                        </span>
+                        <span className="block ax-index text-[10px] text-white/70 mt-0.5">
+                          {yearNum}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-[#DFFA05] ax-index text-[10px]">
+                    <Calendar className="w-4 h-4" aria-hidden="true" />
+                    <span>Upcoming {EVENT_CATEGORY_LABELS[upcomingSpotlight.category]}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Center + Right Details & Actions */}
+              <div className="lg:col-span-8 p-5 sm:p-6 lg:px-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+                <div className="space-y-1.5 min-w-0">
+                  <span className="ax-index text-[10px] text-[#DFFA05] tracking-[0.12em]">
+                    Upcoming Event · Limited Seats
+                  </span>
+                  <h2 className="font-poster text-2xl sm:text-3xl uppercase leading-[1.03] text-white">
+                    {upcomingSpotlight.title}
+                  </h2>
+                  {upcomingSpotlight.location ? (
+                    <p className="inline-flex items-center gap-1.5 text-xs text-white/75">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                      <span>{upcomingSpotlight.location}</span>
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+                  <a
+                    href={spotlightWaHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Reserve Seat</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/events/')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full border border-white/30 text-white text-xs uppercase tracking-[0.08em] font-semibold hover:bg-white hover:text-[#051635] transition-colors whitespace-nowrap"
+                  >
+                    <span>Details</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        );
+      })() : null}
+
+      {/* Smart Once-Per-Session Upcoming Event Popup */}
+      <UpcomingEventPopup event={upcomingSpotlight} onNavigate={onNavigate} />
 
       {/* 2. TILTED BRIGHT BLUE MARQUEE RIBBON (#0062FD brand accent above acid lime stack) */}
       <div className="relative z-10 py-6 md:py-9 overflow-hidden">

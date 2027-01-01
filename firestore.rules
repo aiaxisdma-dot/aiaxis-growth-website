@@ -20,6 +20,18 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isSafeOptionalHttps(value) {
+      return value is string
+        && value.size() <= 500
+        && (value == '' || value.matches('^https://.+'));
+    }
+
+    function isSafeOptionalMediaUrl(value) {
+      return value is string
+        && value.size() <= 500
+        && (value == '' || value.matches('^https://.+') || value.matches('^/assets/.+'));
+    }
+
     function isValidReviewCreate(data) {
       return data.keys().hasAll(['name', 'quote', 'status', 'createdAt'])
         && data.keys().hasOnly(['name', 'serviceName', 'quote', 'status', 'createdAt'])
@@ -47,6 +59,68 @@ service cloud.firestore {
         && data.quote.size() <= 500
         && data.status in ['pending', 'approved']
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidEventFields(data) {
+      return data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 120
+        && data.category in ['workshop', 'program', 'event', 'video']
+        && data.status in ['upcoming', 'past', 'hidden']
+        && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 40))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 100))
+        && data.summary is string
+        && data.summary.size() >= 10
+        && data.summary.size() <= 600
+        && (!('imageUrl' in data) || isSafeOptionalMediaUrl(data.imageUrl))
+        && (!('galleryUrls' in data) || (
+          data.galleryUrls is list
+          && data.galleryUrls.size() <= 6
+          && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 500))
+        ))
+        && (!('videoUrl' in data) || isSafeOptionalHttps(data.videoUrl))
+        && (!('registrationUrl' in data) || isSafeOptionalHttps(data.registrationUrl))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEventCreate(data) {
+      return data.keys().hasAll(['title', 'category', 'status', 'summary', 'createdAt'])
+        && data.keys().hasOnly([
+          'title',
+          'category',
+          'status',
+          'eventDate',
+          'location',
+          'summary',
+          'imageUrl',
+          'galleryUrls',
+          'videoUrl',
+          'registrationUrl',
+          'createdAt'
+        ])
+        && isValidEventFields(data)
+        && data.createdAt == request.time;
+    }
+
+    function isValidEventUpdate(data) {
+      return data.keys().hasAll(['title', 'category', 'status', 'summary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title',
+          'category',
+          'status',
+          'eventDate',
+          'location',
+          'summary',
+          'imageUrl',
+          'galleryUrls',
+          'videoUrl',
+          'registrationUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidEventFields(data)
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -80,6 +154,42 @@ service cloud.firestore {
 
       allow delete: if isAdmin()
         && isValidId(reviewId);
+    }
+
+    // Workshops, programs, events, photos & videos:
+    // - Public visitors can read/list ONLY upcoming and past items (never hidden).
+    // - Only verified admin (aiaxisdma@gmail.com) can create, update, hide, or delete events.
+    match /events/{eventId} {
+      allow get: if isValidId(eventId)
+        && (existing().status in ['upcoming', 'past'] || isAdmin());
+
+      allow list: if (request.query.limit <= 40 && existing().status in ['upcoming', 'past'])
+        || (isAdmin() && request.query.limit <= 100);
+
+      allow create: if isAdmin()
+        && isValidId(eventId)
+        && isValidEventCreate(incoming());
+
+      allow update: if isAdmin()
+        && isValidId(eventId)
+        && isValidEventUpdate(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'category',
+          'status',
+          'eventDate',
+          'location',
+          'summary',
+          'imageUrl',
+          'galleryUrls',
+          'videoUrl',
+          'registrationUrl',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin()
+        && isValidId(eventId);
     }
   }
 }

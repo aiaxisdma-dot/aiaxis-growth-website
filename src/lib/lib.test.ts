@@ -14,6 +14,18 @@ import {
   validateEnquiryForm,
 } from './contact';
 import { filterPortfolioItems } from './filters';
+import {
+  buildYouTubeEmbedUrl,
+  extractYouTubeId,
+  filterVisibleEvents,
+  formatEventDate,
+  getActiveUpcomingSpotlight,
+  isEventDatePast,
+  isSafeHttpsUrl,
+  isSafeMediaUrl,
+  parseGalleryUrls,
+  type EventItem,
+} from './events';
 
 test('normalizePath enforces leading and trailing slashes', () => {
   assert.equal(normalizePath(''), '/');
@@ -108,3 +120,103 @@ test('filterPortfolioItems filters deterministically', () => {
   assert.equal(filterPortfolioItems(portfolio, 'Web Design').length, 1);
   assert.equal(filterPortfolioItems(portfolio, 'All', 'Concept Study').length, 1);
 });
+
+test('events route resolves cleanly in parseRoute', () => {
+  const route = parseRoute('/events');
+  assert.equal(route.page, 'events');
+  assert.equal(route.normalizedPath, '/events/');
+});
+
+test('event URL safety and YouTube parsing block unsafe schemes', () => {
+  assert.equal(isSafeMediaUrl('/assets/webp/hero_founder_led.webp'), true);
+  assert.equal(isSafeMediaUrl('https://cdn.example.com/photo.webp'), true);
+  assert.equal(isSafeMediaUrl('http://insecure.example.com/photo.jpg'), false);
+  assert.equal(isSafeMediaUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeMediaUrl('data:image/svg+xml,<svg/>'), false);
+  assert.equal(isSafeMediaUrl('/assets/../secrets.txt'), false);
+
+  assert.equal(isSafeHttpsUrl('https://forms.example.com/rsvp'), true);
+  assert.equal(isSafeHttpsUrl('javascript:alert(1)'), false);
+
+  assert.equal(extractYouTubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeId('https://youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeId('https://evil.example.com/watch?v=dQw4w9WgXcQ'), null);
+  assert.equal(
+    buildYouTubeEmbedUrl('https://youtu.be/dQw4w9WgXcQ'),
+    'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&autoplay=1'
+  );
+
+  assert.deepEqual(
+    parseGalleryUrls('https://cdn.example.com/a.webp\njavascript:alert(1)\n/assets/webp/b.webp'),
+    ['https://cdn.example.com/a.webp', '/assets/webp/b.webp']
+  );
+});
+
+test('event filtering, date formatting, and spotlight expiry work deterministically', () => {
+  const sample: EventItem[] = [
+    {
+      id: 'u-old',
+      title: 'Expired Workshop',
+      category: 'workshop',
+      status: 'upcoming',
+      eventDate: '2026-12-01',
+      location: 'Online',
+      summary: 'Already passed date.',
+      imageUrl: '',
+      galleryUrls: [],
+      videoUrl: '',
+      registrationUrl: '',
+    },
+    {
+      id: 'u-next',
+      title: 'Upcoming Live Workshop',
+      category: 'workshop',
+      status: 'upcoming',
+      eventDate: '2027-03-10',
+      location: 'Lahore',
+      summary: 'Hands-on digital growth workshop.',
+      imageUrl: '',
+      galleryUrls: [],
+      videoUrl: '',
+      registrationUrl: '',
+    },
+    {
+      id: 'p-vid',
+      title: 'Event Recap Video',
+      category: 'video',
+      status: 'past',
+      eventDate: '2026-11-10',
+      location: 'YouTube',
+      summary: 'Short highlights from the session.',
+      imageUrl: '',
+      galleryUrls: [],
+      videoUrl: 'https://youtu.be/dQw4w9WgXcQ',
+      registrationUrl: '',
+    },
+    {
+      id: 'hidden-1',
+      title: 'Hidden Draft',
+      category: 'event',
+      status: 'hidden',
+      eventDate: '2027-04-01',
+      location: 'TBD',
+      summary: 'Should never be public.',
+      imageUrl: '',
+      galleryUrls: [],
+      videoUrl: '',
+      registrationUrl: '',
+    },
+  ];
+
+  assert.equal(formatEventDate('2027-03-10'), 'Mar 10, 2027');
+  assert.equal(isEventDatePast('2026-12-01', '2027-01-01'), true);
+  assert.equal(isEventDatePast('2027-03-10', '2027-01-01'), false);
+
+  assert.equal(filterVisibleEvents(sample, 'all').length, 3);
+  assert.equal(filterVisibleEvents(sample, 'upcoming').length, 2);
+  assert.equal(filterVisibleEvents(sample, 'videos').length, 1);
+  assert.equal(getActiveUpcomingSpotlight(sample, '2027-01-01')?.id, 'u-next');
+  assert.equal(getActiveUpcomingSpotlight(sample, '2027-05-01'), null);
+});
+

@@ -1,0 +1,178 @@
+export type EventCategory = 'workshop' | 'program' | 'event' | 'video';
+export type EventStatus = 'upcoming' | 'past' | 'hidden';
+export type EventsTab = 'all' | 'upcoming' | 'past' | 'videos';
+
+export interface EventItem {
+  id: string;
+  title: string;
+  category: EventCategory;
+  status: EventStatus;
+  eventDate: string;
+  location: string;
+  summary: string;
+  imageUrl: string;
+  galleryUrls: string[];
+  videoUrl: string;
+  registrationUrl: string;
+  source?: 'live' | 'static';
+  createdAtMs?: number;
+}
+
+export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {
+  workshop: 'Workshop',
+  program: 'Program',
+  event: 'Event',
+  video: 'Video',
+};
+
+const YOUTUBE_ID_PATTERN = /^[a-zA-Z0-9_-]{11}$/;
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isSafeMediaUrl(raw: string): boolean {
+  const value = raw.trim();
+  if (!value) return false;
+  if (value.startsWith('/assets/') && !value.includes('..')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeHttpsUrl(raw: string): boolean {
+  const value = raw.trim();
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function extractYouTubeId(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (!isSafeHttpsUrl(value)) return null;
+
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+
+    if (host === 'youtu.be') {
+      const candidate = url.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
+      return YOUTUBE_ID_PATTERN.test(candidate) ? candidate : null;
+    }
+
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const vParam = url.searchParams.get('v') ?? '';
+      if (YOUTUBE_ID_PATTERN.test(vParam)) return vParam;
+
+      const segments = url.pathname.split('/').filter(Boolean);
+      if (segments.length >= 2 && ['embed', 'shorts', 'live'].includes(segments[0])) {
+        const candidate = segments[1] ?? '';
+        return YOUTUBE_ID_PATTERN.test(candidate) ? candidate : null;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+export function buildYouTubeEmbedUrl(raw: string): string | null {
+  const id = extractYouTubeId(raw);
+  return id ? `https://www.youtube-nocookie.com/embed/${id}?rel=0&autoplay=1` : null;
+}
+
+export function buildYouTubeThumbUrl(raw: string): string | null {
+  const id = extractYouTubeId(raw);
+  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+}
+
+export function formatEventDate(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  const match = value.match(ISO_DATE_PATTERN);
+  if (!match) return value;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(dt.getTime())) return value;
+
+  return dt.toLocaleDateString('en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export function isEventDatePast(raw: string, todayIso?: string): boolean {
+  const value = raw.trim();
+  if (!ISO_DATE_PATTERN.test(value)) return false;
+  const reference = todayIso ?? new Date().toISOString().slice(0, 10);
+  return value < reference;
+}
+
+export function parseGalleryUrls(multiline: string): string[] {
+  return multiline
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => isSafeMediaUrl(line))
+    .slice(0, 6);
+}
+
+export function filterVisibleEvents(events: EventItem[], tab: EventsTab): EventItem[] {
+  const publicItems = events.filter((item) => item.status !== 'hidden');
+  switch (tab) {
+    case 'upcoming':
+      return publicItems.filter((item) => item.status === 'upcoming');
+    case 'past':
+      return publicItems.filter((item) => item.status === 'past' && item.category !== 'video');
+    case 'videos':
+      return publicItems.filter((item) => item.category === 'video' || Boolean(extractYouTubeId(item.videoUrl)));
+    case 'all':
+    default:
+      return publicItems;
+  }
+}
+
+export function sortEventsForPublic(events: EventItem[]): EventItem[] {
+  return [...events].sort((a, b) => {
+    const aUpcoming = a.status === 'upcoming' ? 0 : 1;
+    const bUpcoming = b.status === 'upcoming' ? 0 : 1;
+    if (aUpcoming !== bUpcoming) return aUpcoming - bUpcoming;
+
+    if (a.status === 'upcoming' && b.status === 'upcoming') {
+      if (a.eventDate && b.eventDate) return a.eventDate.localeCompare(b.eventDate);
+      if (a.eventDate) return -1;
+      if (b.eventDate) return 1;
+    }
+
+    if (a.eventDate && b.eventDate) return b.eventDate.localeCompare(a.eventDate);
+    return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+  });
+}
+
+export function getActiveUpcomingSpotlight(events: EventItem[], todayIso?: string): EventItem | null {
+  const candidates = sortEventsForPublic(
+    events.filter(
+      (item) => item.status === 'upcoming' && !isEventDatePast(item.eventDate, todayIso)
+    )
+  );
+  return candidates[0] ?? null;
+}
+
+export function getEventPhotos(item: EventItem): string[] {
+  const all = [item.imageUrl, ...(item.galleryUrls ?? [])]
+    .map((u) => (u ?? '').trim())
+    .filter((u) => isSafeMediaUrl(u));
+  return Array.from(new Set(all));
+}

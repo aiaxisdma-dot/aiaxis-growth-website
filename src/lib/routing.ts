@@ -4,6 +4,7 @@ export type PageKey =
   | 'services'
   | 'service-detail'
   | 'portfolio'
+  | 'events'
   | 'founder'
   | 'contact'
   | 'admin';
@@ -50,6 +51,7 @@ export function parseRoute(pathname: string): ParsedRoute {
     '/about/': 'about',
     '/services/': 'services',
     '/portfolio/': 'portfolio',
+    '/events/': 'events',
     '/founder/': 'founder',
     '/contact/': 'contact',
     '/admin/': 'admin',
@@ -87,12 +89,14 @@ export function getRouteTitle(route: ParsedRoute): string {
       return `${formatSlugLabel(route.slug ?? '')} — AiAxis`;
     case 'portfolio':
       return 'Portfolio — AiAxis Digital Growth Agency';
+    case 'events':
+      return 'Events & Workshops — AiAxis Digital Growth Agency';
     case 'founder':
       return 'B Maalik — Founder, AiAxis';
     case 'contact':
       return 'Contact — AiAxis Digital Growth Agency';
     case 'admin':
-      return 'Review Approvals — AiAxis';
+      return 'Owner Desk — AiAxis';
   }
 }
 

@@ -19,9 +19,11 @@ import {
   type PublishedReviewRecord,
 } from '../../lib/firebase';
 import { SectionKicker } from '../ui/Primitives';
+import { AdminEventsManager } from './AdminEventsManager';
 
 interface AdminReviewsPageProps {
   onNavigate: (path: string) => void;
+  initialTab?: 'reviews' | 'events';
 }
 
 function formatReviewDate(item: PublishedReviewRecord): string {
@@ -39,13 +41,18 @@ function formatReviewDate(item: PublishedReviewRecord): string {
   }
 }
 
-export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
+export function AdminReviewsPage({ onNavigate, initialTab = 'reviews' }: AdminReviewsPageProps) {
+  const [activeTab, setActiveTab] = useState<'reviews' | 'events'>(initialTab);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [reviews, setReviews] = useState<PublishedReviewRecord[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [authError, setAuthError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     const unsub = subscribeToAuth((nextUser) => {
@@ -149,13 +156,13 @@ export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
       <section className="bg-[#051635] text-white py-14 md:py-20 border-b border-white/10">
         <div className="ax-container flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="space-y-3">
-            <SectionKicker index="Admin" label="Review Approvals" tone="lime" />
+            <SectionKicker index="Admin" label="Owner Desk" tone="lime" />
             <h1 className="ax-poster-section text-white leading-[0.94]">
               Moderation{' '}
               <span className="ax-serif-accent text-[#DFFA05] text-[1.12em]">desk.</span>
             </h1>
             <p className="text-sm text-white/75 max-w-xl">
-              Every review submitted on your website stays hidden in Pending until you approve it here.
+              Approve client reviews and publish workshops, upcoming events, photos, or YouTube videos from desktop or mobile.
             </p>
           </div>
           {user ? (
@@ -221,7 +228,46 @@ export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
             </button>
           </div>
         ) : (
-          <div className="space-y-12">
+          <div className="space-y-10">
+            <div
+              role="tablist"
+              aria-label="Owner Desk sections"
+              className="flex items-center gap-7 border-b border-[#D5DBE7]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'reviews'}
+                onClick={() => setActiveTab('reviews')}
+                className={`pb-3.5 text-xs uppercase tracking-[0.08em] font-bold relative whitespace-nowrap transition-colors ${
+                  activeTab === 'reviews' ? 'text-[#0037B1]' : 'text-[#5A667E] hover:text-[#051635]'
+                }`}
+              >
+                <span>Reviews ({reviews.length})</span>
+                {activeTab === 'reviews' ? (
+                  <span aria-hidden="true" className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#0037B1]" />
+                ) : null}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'events'}
+                onClick={() => setActiveTab('events')}
+                className={`pb-3.5 text-xs uppercase tracking-[0.08em] font-bold relative whitespace-nowrap transition-colors ${
+                  activeTab === 'events' ? 'text-[#0037B1]' : 'text-[#5A667E] hover:text-[#051635]'
+                }`}
+              >
+                <span>Events &amp; Media</span>
+                {activeTab === 'events' ? (
+                  <span aria-hidden="true" className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#0037B1]" />
+                ) : null}
+              </button>
+            </div>
+
+            {activeTab === 'events' ? (
+              <AdminEventsManager onNavigate={onNavigate} />
+            ) : (
+            <div className="space-y-12">
             <div className="rounded-2xl bg-[#EEF2FA] border border-[#D4DCEB] px-5 py-4 text-xs text-[#31405C] leading-relaxed">
               <strong>Note on automatic email / WhatsApp alerts:</strong> Instant background notifications to email or WhatsApp require connecting an external messaging service API (such as Resend or WhatsApp Business API). In the meantime, every new review safely waits in the <strong>Pending Approval</strong> queue below and never goes live until you click <strong>Approve &amp; Publish</strong>.
             </div>
@@ -377,6 +423,8 @@ export function AdminReviewsPage({ onNavigate }: AdminReviewsPageProps) {
                 </div>
               )}
             </div>
+            </div>
+            )}
           </div>
         )}
       </section>
