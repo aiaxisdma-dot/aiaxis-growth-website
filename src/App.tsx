@@ -15,6 +15,7 @@ import { HomePage } from './components/pages/HomePage';
 import { PortfolioPage } from './components/pages/PortfolioPage';
 import { ServiceDetailPage } from './components/pages/ServiceDetailPage';
 import { ServicesOverviewPage } from './components/pages/ServicesOverviewPage';
+import { BackToTop } from './components/ui/BackToTop';
 import { getRouteTitle, parseRoute, type ServiceSlug } from './lib/routing';
 
 function readInitialSearchService(): string {
@@ -122,6 +123,7 @@ export default function App() {
         {renderPage()}
       </main>
       <Footer onNavigate={navigate} />
+      <BackToTop />
     </div>
   );
 }

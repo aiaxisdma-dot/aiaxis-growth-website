@@ -335,12 +335,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
           <section className="ax-container pt-2 pb-4 md:pt-4 md:pb-6">
             <div className="rounded-[24px] overflow-hidden bg-[#051635] text-white border border-[#0062FD]/35 shadow-[0_20px_50px_rgba(5,22,53,0.18)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
               {/* Left visual poster thumbnail + Bold Date Block */}
-              <div className="lg:col-span-4 bg-gradient-to-br from-[#0037B1] to-[#051635] p-5 sm:p-6 flex items-center gap-4 border-b lg:border-b-0 lg:border-r border-white/12">
+              <div className="lg:col-span-4 bg-gradient-to-br from-[#0037B1] to-[#051635] p-4 sm:p-5 flex items-center gap-4 sm:gap-5 border-b lg:border-b-0 lg:border-r border-white/12">
                 {hasPoster ? (
                   <button
                     type="button"
                     onClick={() => onNavigate('/events/')}
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-[#07142C] border border-white/20 shrink-0 hover:scale-[1.03] transition-transform"
+                    className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#07142C] border border-white/25 shrink-0 hover:scale-[1.03] transition-transform shadow-md"
                     aria-label={`Open ${upcomingSpotlight.title}`}
                   >
                     <img

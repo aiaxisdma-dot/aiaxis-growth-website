@@ -92,37 +92,53 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
       <div
         onClick={(e) => e.stopPropagation()}
         className={`relative w-full ${
-          hasPhoto ? 'max-w-3xl grid grid-cols-1 md:grid-cols-12' : 'max-w-xl'
+          hasPhoto ? 'max-w-4xl grid grid-cols-1 md:grid-cols-12' : 'max-w-xl'
         } rounded-[26px] overflow-hidden bg-[#051635] text-white border border-white/15 shadow-[0_32px_90px_rgba(5,22,53,0.6)] ax-step-swap max-h-[92vh]`}
       >
-        {/* High-contrast Close Button */}
+        {/* Desktop corner Close Button */}
         <button
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Close event announcement"
-          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-[#051635]/90 text-white border border-white/25 hover:bg-[#DFFA05] hover:text-[#051635] hover:border-[#DFFA05] flex items-center justify-center transition-colors shadow-lg"
+          className="hidden md:flex absolute top-3.5 right-3.5 z-10 w-9 h-9 rounded-full bg-[#051635]/90 text-white border border-white/25 hover:bg-[#DFFA05] hover:text-[#051635] hover:border-[#DFFA05] items-center justify-center transition-colors shadow-lg"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
 
+        {/* Mobile Top Bar (keeps close button clear of the larger poster) */}
+        <div className="flex md:hidden items-center justify-between gap-3 px-4 pt-3 pb-2 bg-[#07142C]">
+          <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#DFFA05]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#DFFA05]" aria-hidden="true" />
+            Upcoming · {EVENT_CATEGORY_LABELS[event.category]}
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close event announcement"
+            className="w-8 h-8 rounded-full bg-white/10 text-white border border-white/20 hover:bg-[#DFFA05] hover:text-[#051635] flex items-center justify-center transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
         {hasPhoto ? (
-          <div className="md:col-span-5 bg-[#07142C] flex items-center justify-center overflow-hidden pt-5 pb-4 px-5 md:p-0">
+          <div className="md:col-span-6 bg-[#07142C] flex items-center justify-center overflow-hidden pt-1 pb-4 px-4 md:p-0">
             <img
               src={event.imageUrl}
               alt={event.title}
-              className="w-auto md:w-full h-auto max-h-[240px] md:max-h-[460px] object-contain rounded-xl md:rounded-none"
+              className="w-auto md:w-full h-auto max-h-[290px] md:max-h-[520px] object-contain rounded-xl md:rounded-none"
             />
           </div>
         ) : null}
 
         <div
           className={`${
-            hasPhoto ? 'md:col-span-7' : ''
+            hasPhoto ? 'md:col-span-6' : ''
           } p-5 sm:p-8 flex flex-col justify-between gap-5 sm:gap-6 overflow-y-auto`}
         >
           <div className="space-y-3.5 sm:space-y-4">
             <div className="flex flex-wrap items-center gap-3 md:pr-8">
-              <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#DFFA05]">
+              <span className="hidden md:inline-flex items-center gap-1.5 ax-index text-[10px] text-[#DFFA05]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#DFFA05]" aria-hidden="true" />
                 Upcoming · {EVENT_CATEGORY_LABELS[event.category]}
               </span>
