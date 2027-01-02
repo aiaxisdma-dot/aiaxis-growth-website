@@ -64,6 +64,15 @@ export default function App() {
 
   useEffect(() => {
     document.title = getRouteTitle(route);
+    const canonicalUrl = `https://aiaxisdma.com${route.normalizedPath}`;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
+    const ogUrlEl = document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl) ogUrlEl.setAttribute('content', canonicalUrl);
+    const robotsEl = document.querySelector('meta[name="robots"]');
+    if (robotsEl) {
+      robotsEl.setAttribute('content', route.page === 'admin' ? 'noindex, nofollow' : 'index, follow');
+    }
   }, [route]);
 
   useEffect(() => {

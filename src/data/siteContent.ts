@@ -47,7 +47,8 @@ export type SocialPlatform =
   | 'tiktok'
   | 'threads'
   | 'x'
-  | 'linkedin';
+  | 'linkedin'
+  | 'youtube';
 
 export interface SocialLinkItem {
   id: SocialPlatform;
@@ -92,6 +93,12 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
     label: 'LinkedIn',
     handle: 'aiaxis',
     url: 'https://www.linkedin.com/in/aiaxis',
+  },
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    handle: '@aiaxisdma',
+    url: 'https://www.youtube.com/channel/UCTke127k8695_k3H3THvcVA',
   },
 ];
 
