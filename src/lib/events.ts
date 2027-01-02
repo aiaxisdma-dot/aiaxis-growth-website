@@ -1,6 +1,19 @@
+import { isSafeWebpDataUrl } from './imageUpload';
+
 export type EventCategory = 'workshop' | 'program' | 'event' | 'video';
 export type EventStatus = 'upcoming' | 'past' | 'hidden';
 export type EventsTab = 'all' | 'upcoming' | 'past' | 'videos';
+export type EventMediaRole = 'cover' | 'gallery';
+
+export interface EventMediaItem {
+  id: string;
+  role: EventMediaRole;
+  dataUrl: string;
+  width: number;
+  height: number;
+  byteSize: number;
+  createdAtMs?: number;
+}
 
 export interface EventItem {
   id: string;
@@ -17,8 +30,12 @@ export interface EventItem {
   isLive?: boolean;
   liveUrl?: string;
   registrationUrl: string;
+  mediaCount?: number;
+  uploadedCoverUrl?: string;
+  uploadedGalleryUrls?: string[];
   source?: 'live' | 'static';
   createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
 export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {
@@ -43,6 +60,10 @@ export function isSafeMediaUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isSafeDisplayImageUrl(raw: string): boolean {
+  return isSafeMediaUrl(raw) || isSafeWebpDataUrl(raw);
 }
 
 export function isSafeHttpsUrl(raw: string): boolean {
@@ -394,11 +415,41 @@ export function getActiveUpcomingSpotlight(
   return getActiveUpcomingEvents(events, todayIso, now)[0] ?? null;
 }
 
+export function getEventCoverPhoto(item: EventItem): string {
+  const uploadedCover = (item.uploadedCoverUrl ?? '').trim();
+  if (uploadedCover && isSafeWebpDataUrl(uploadedCover)) {
+    return uploadedCover;
+  }
+  const urlCover = (item.imageUrl ?? '').trim();
+  if (urlCover && isSafeMediaUrl(urlCover)) {
+    return urlCover;
+  }
+  return '';
+}
+
 export function getEventPhotos(item: EventItem): string[] {
-  const all = [item.imageUrl, ...(item.galleryUrls ?? [])]
+  const cover = getEventCoverPhoto(item);
+  const all = [
+    cover,
+    ...(item.galleryUrls ?? []),
+    ...(item.uploadedGalleryUrls ?? []),
+  ]
     .map((u) => (u ?? '').trim())
-    .filter((u) => isSafeMediaUrl(u));
+    .filter((u) => isSafeDisplayImageUrl(u));
   return Array.from(new Set(all));
+}
+
+export function hydrateEventWithMedia(item: EventItem, mediaItems: EventMediaItem[]): EventItem {
+  if (!mediaItems || mediaItems.length === 0) return item;
+  const coverItem = mediaItems.find((m) => m.role === 'cover' && isSafeWebpDataUrl(m.dataUrl));
+  const galleryItems = mediaItems
+    .filter((m) => m.role === 'gallery' && isSafeWebpDataUrl(m.dataUrl))
+    .map((m) => m.dataUrl);
+  return {
+    ...item,
+    uploadedCoverUrl: coverItem?.dataUrl ?? '',
+    uploadedGalleryUrls: galleryItems,
+  };
 }
 
 function getEventMergeKey(item: EventItem): string {

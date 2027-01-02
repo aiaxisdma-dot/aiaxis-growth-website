@@ -27,13 +27,15 @@ import {
   getEventLiveTarget,
   getEventPhotos,
   getEventScheduleState,
+  hydrateEventWithMedia,
   isEventCurrentlyLive,
   mergeEventsPreferringLive,
   sortEventsForPublic,
   type EventItem,
+  type EventMediaItem,
   type EventsTab,
 } from '../../lib/events';
-import { subscribeToPublicEvents } from '../../lib/firebase';
+import { fetchEventMedia, subscribeToPublicEvents } from '../../lib/firebase';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { SectionKicker } from '../ui/Primitives';
 
@@ -50,6 +52,7 @@ const TABS: { id: EventsTab; label: string }[] = [
 
 export function EventsPage({ onNavigate }: EventsPageProps) {
   const [liveEvents, setLiveEvents] = useState<EventItem[]>([]);
+  const [mediaByEventId, setMediaByEventId] = useState<Record<string, EventMediaItem[]>>({});
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<EventsTab>('all');
@@ -96,11 +99,51 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightbox]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const eventsWithMedia = liveEvents.filter((item) => (item.mediaCount ?? 0) > 0);
+    const activeIds = new Set(eventsWithMedia.map((item) => item.id));
+
+    if (eventsWithMedia.length === 0) {
+      setMediaByEventId((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      return;
+    }
+
+    void Promise.all(
+      eventsWithMedia.map(async (item) => {
+        try {
+          const versionKey = `${item.mediaCount ?? 0}:${item.updatedAtMs ?? item.createdAtMs ?? 0}`;
+          const items = await fetchEventMedia(item.id, versionKey);
+          return [item.id, items] as const;
+        } catch {
+          return [item.id, [] as EventMediaItem[]] as const;
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, EventMediaItem[]> = {};
+      for (const [id, items] of entries) {
+        if (activeIds.has(id)) {
+          next[id] = [...items];
+        }
+      }
+      setMediaByEventId(next);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [liveEvents]);
+
   const nowDate = useMemo(() => new Date(nowMs), [nowMs]);
 
   const allEvents = useMemo(() => {
-    return sortEventsForPublic(mergeEventsPreferringLive(liveEvents, STATIC_EVENTS), nowDate);
-  }, [liveEvents, nowDate]);
+    const merged = mergeEventsPreferringLive(liveEvents, STATIC_EVENTS).map((item) => {
+      const mediaItems = mediaByEventId[item.id];
+      return mediaItems && mediaItems.length > 0 ? hydrateEventWithMedia(item, mediaItems) : item;
+    });
+    return sortEventsForPublic(merged, nowDate);
+  }, [liveEvents, mediaByEventId, nowDate]);
 
   const filteredEvents = useMemo(
     () => filterVisibleEvents(allEvents, activeTab, nowDate),

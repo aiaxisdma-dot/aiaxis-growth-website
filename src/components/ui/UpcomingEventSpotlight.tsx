@@ -14,11 +14,11 @@ import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   EVENT_CATEGORY_LABELS,
   formatEventDate,
+  getEventCoverPhoto,
   getEventCountdown,
   getEventLiveTarget,
   getEventScheduleState,
   isEventCurrentlyLive,
-  isSafeMediaUrl,
   type EventItem,
 } from '../../lib/events';
 
@@ -54,7 +54,8 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
   const yearNum = dateParts ? dateParts[1] : '';
 
   const now = new Date(nowMs);
-  const hasPoster = Boolean(event.imageUrl && isSafeMediaUrl(event.imageUrl));
+  const coverPhoto = getEventCoverPhoto(event);
+  const hasPoster = Boolean(coverPhoto);
   const isLiveNow = isEventCurrentlyLive(event);
   const scheduleState = getEventScheduleState(event.eventDate, event.location, now);
   const isInProgress = !isLiveNow && scheduleState === 'in-progress';
@@ -90,7 +91,7 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
               className="w-full max-w-[260px] md:max-w-none md:w-[216px] lg:w-[232px] aspect-square shrink-0 self-center rounded-2xl overflow-hidden bg-[#F6F7FA] border border-[#DFE5F0] shadow-[0_10px_28px_rgba(5,22,53,0.08)] hover:scale-[1.02] transition-transform"
             >
               <img
-                src={event.imageUrl}
+                src={coverPhoto}
                 alt={event.title}
                 className="w-full h-full object-contain"
               />

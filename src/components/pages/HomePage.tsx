@@ -21,10 +21,13 @@ import {
 import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   getActiveUpcomingEvents,
+  hydrateEventWithMedia,
   mergeEventsPreferringLive,
   type EventItem,
+  type EventMediaItem,
 } from '../../lib/events';
 import {
+  fetchEventMedia,
   publishReview,
   subscribeToPublicEvents,
   subscribeToReviews,
@@ -70,6 +73,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const [reviewSuccess, setReviewSuccess] = useState<boolean>(false);
   const [activeReviewSlide, setActiveReviewSlide] = useState<number>(0);
   const [publicEvents, setPublicEvents] = useState<EventItem[]>([]);
+  const [eventMediaMap, setEventMediaMap] = useState<Record<string, EventMediaItem[]>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const reviewsTrackRef = useRef<HTMLDivElement | null>(null);
 
@@ -102,8 +106,43 @@ export function HomePage({ onNavigate }: HomePageProps) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const withMedia = publicEvents.filter((item) => item.status === 'upcoming' && (item.mediaCount ?? 0) > 0);
+    if (withMedia.length === 0) {
+      setEventMediaMap((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      return;
+    }
+
+    void Promise.all(
+      withMedia.map(async (item) => {
+        try {
+          const versionKey = `${item.mediaCount ?? 0}:${item.updatedAtMs ?? item.createdAtMs ?? 0}`;
+          const items = await fetchEventMedia(item.id, versionKey);
+          return [item.id, items] as const;
+        } catch {
+          return [item.id, [] as EventMediaItem[]] as const;
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, EventMediaItem[]> = {};
+      for (const [id, items] of entries) {
+        next[id] = [...items];
+      }
+      setEventMediaMap(next);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [publicEvents]);
+
   const activeUpcomingEvents = getActiveUpcomingEvents(
-    mergeEventsPreferringLive(publicEvents, STATIC_EVENTS),
+    mergeEventsPreferringLive(publicEvents, STATIC_EVENTS).map((item) => {
+      const mediaItems = eventMediaMap[item.id];
+      return mediaItems && mediaItems.length > 0 ? hydrateEventWithMedia(item, mediaItems) : item;
+    }),
     undefined,
     new Date(nowMs)
   );

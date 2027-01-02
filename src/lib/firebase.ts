@@ -13,6 +13,7 @@ import {
   deleteDoc,
   doc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
@@ -29,8 +30,11 @@ import {
   sortEventsForPublic,
   type EventCategory,
   type EventItem,
+  type EventMediaItem,
+  type EventMediaRole,
   type EventStatus,
 } from './events';
+import { MAX_WEBP_DATA_URL_LENGTH, isSafeWebpDataUrl } from './imageUpload';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -290,6 +294,7 @@ export async function deleteReviewById(reviewId: string): Promise<void> {
 }
 
 export const EVENTS_COLLECTION = 'events';
+export const EVENT_MEDIA_SUBCOLLECTION = 'media';
 
 export interface EventMutationInput {
   title: string;
@@ -305,6 +310,7 @@ export interface EventMutationInput {
   isLive?: boolean;
   liveUrl?: string;
   registrationUrl?: string;
+  mediaCount?: number;
 }
 
 function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
@@ -332,6 +338,11 @@ function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
       ? raw.registrationUrl
       : '';
 
+  const mediaCount =
+    typeof raw.mediaCount === 'number' && Number.isInteger(raw.mediaCount) && raw.mediaCount >= 0
+      ? Math.min(7, raw.mediaCount)
+      : 0;
+
   return {
     id,
     title: typeof raw.title === 'string' ? raw.title : 'AiAxis Event',
@@ -347,8 +358,10 @@ function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
     isLive,
     liveUrl,
     registrationUrl,
+    mediaCount,
     source: 'live',
     createdAtMs: getMillis((raw.createdAt as Timestamp | undefined) ?? null),
+    updatedAtMs: getMillis((raw.updatedAt as Timestamp | undefined) ?? null),
   };
 }
 
@@ -402,7 +415,27 @@ function sanitizeEventPayload(input: EventMutationInput) {
     throw new Error('Registration link must start with https://.');
   }
 
-  return {
+  const mediaCount =
+    typeof input.mediaCount === 'number' && Number.isInteger(input.mediaCount)
+      ? Math.max(0, Math.min(7, input.mediaCount))
+      : undefined;
+
+  const result: {
+    title: string;
+    category: EventCategory;
+    status: EventStatus;
+    eventDate: string;
+    location: string;
+    facilitator: string;
+    summary: string;
+    imageUrl: string;
+    galleryUrls: string[];
+    videoUrl: string;
+    isLive: boolean;
+    liveUrl: string;
+    registrationUrl: string;
+    mediaCount?: number;
+  } = {
     title,
     category: input.category,
     status: input.status,
@@ -417,6 +450,12 @@ function sanitizeEventPayload(input: EventMutationInput) {
     liveUrl,
     registrationUrl,
   };
+
+  if (mediaCount !== undefined) {
+    result.mediaCount = mediaCount;
+  }
+
+  return result;
 }
 
 export function subscribeToPublicEvents(
@@ -508,9 +547,145 @@ export async function updateEventItem(eventId: string, input: EventMutationInput
 export async function deleteEventById(eventId: string): Promise<void> {
   const path = `${EVENTS_COLLECTION}/${eventId}`;
   try {
+    await deleteAllEventMedia(eventId);
     await deleteDoc(doc(db, EVENTS_COLLECTION, eventId));
+    invalidateEventMediaCache(eventId);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+const eventMediaCache = new Map<string, { version: string; items: EventMediaItem[] }>();
+
+function mapEventMediaDoc(id: string, raw: Record<string, unknown>): EventMediaItem | null {
+  const role: EventMediaRole = raw.role === 'cover' ? 'cover' : 'gallery';
+  const dataUrl = typeof raw.dataUrl === 'string' ? raw.dataUrl : '';
+  if (!isSafeWebpDataUrl(dataUrl)) return null;
+  return {
+    id,
+    role,
+    dataUrl,
+    width: typeof raw.width === 'number' ? raw.width : 0,
+    height: typeof raw.height === 'number' ? raw.height : 0,
+    byteSize: typeof raw.byteSize === 'number' ? raw.byteSize : 0,
+    createdAtMs: getMillis((raw.createdAt as Timestamp | undefined) ?? null),
+  };
+}
+
+export function invalidateEventMediaCache(eventId: string): void {
+  eventMediaCache.delete(eventId);
+}
+
+export async function fetchEventMedia(
+  eventId: string,
+  versionKey = ''
+): Promise<EventMediaItem[]> {
+  if (!eventId) return [];
+  const cached = eventMediaCache.get(eventId);
+  if (cached && versionKey && cached.version === versionKey) {
+    return cached.items;
+  }
+
+  const path = `${EVENTS_COLLECTION}/${eventId}/${EVENT_MEDIA_SUBCOLLECTION}`;
+  try {
+    const mediaQuery = query(collection(db, path), limit(10));
+    const snap = await getDocs(mediaQuery);
+    const items = snap.docs
+      .map((docSnap) => mapEventMediaDoc(docSnap.id, docSnap.data() as Record<string, unknown>))
+      .filter((item): item is EventMediaItem => item !== null)
+      .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+    if (versionKey) {
+      eventMediaCache.set(eventId, { version: versionKey, items });
+    }
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchEventMediaForAdmin(eventId: string): Promise<EventMediaItem[]> {
+  if (!eventId) return [];
+  const path = `${EVENTS_COLLECTION}/${eventId}/${EVENT_MEDIA_SUBCOLLECTION}`;
+  try {
+    const mediaQuery = query(collection(db, path), limit(20));
+    const snap = await getDocs(mediaQuery);
+    return snap.docs
+      .map((docSnap) => mapEventMediaDoc(docSnap.id, docSnap.data() as Record<string, unknown>))
+      .filter((item): item is EventMediaItem => item !== null)
+      .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export interface UploadEventMediaInput {
+  role: EventMediaRole;
+  dataUrl: string;
+  width: number;
+  height: number;
+  byteSize: number;
+}
+
+export async function uploadEventMediaItem(
+  eventId: string,
+  input: UploadEventMediaInput
+): Promise<EventMediaItem> {
+  if (!isSafeWebpDataUrl(input.dataUrl) || input.dataUrl.length > MAX_WEBP_DATA_URL_LENGTH) {
+    throw new Error('Uploaded photo must be a valid compressed WebP image under 140 KB.');
+  }
+  const width = Math.max(1, Math.min(2000, Math.round(input.width)));
+  const height = Math.max(1, Math.min(2000, Math.round(input.height)));
+  const byteSize = Math.max(1, Math.min(140_000, Math.round(input.byteSize)));
+  const path = `${EVENTS_COLLECTION}/${eventId}/${EVENT_MEDIA_SUBCOLLECTION}`;
+
+  try {
+    const ref = await addDoc(collection(db, path), {
+      role: input.role,
+      mimeType: 'image/webp',
+      dataUrl: input.dataUrl,
+      width,
+      height,
+      byteSize,
+      createdAt: serverTimestamp(),
+    });
+    invalidateEventMediaCache(eventId);
+    return {
+      id: ref.id,
+      role: input.role,
+      dataUrl: input.dataUrl,
+      width,
+      height,
+      byteSize,
+      createdAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteEventMediaItem(eventId: string, mediaId: string): Promise<void> {
+  const path = `${EVENTS_COLLECTION}/${eventId}/${EVENT_MEDIA_SUBCOLLECTION}/${mediaId}`;
+  try {
+    await deleteDoc(doc(db, EVENTS_COLLECTION, eventId, EVENT_MEDIA_SUBCOLLECTION, mediaId));
+    invalidateEventMediaCache(eventId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteAllEventMedia(eventId: string): Promise<void> {
+  const path = `${EVENTS_COLLECTION}/${eventId}/${EVENT_MEDIA_SUBCOLLECTION}`;
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(20)));
+    await Promise.all(
+      snap.docs.map((docSnap) =>
+        deleteDoc(doc(db, EVENTS_COLLECTION, eventId, EVENT_MEDIA_SUBCOLLECTION, docSnap.id))
+      )
+    );
+    invalidateEventMediaCache(eventId);
+  } catch {
+    // Allow parent delete attempt even if media subcollection is empty or inaccessible
+  }
+}
+
 

@@ -24,17 +24,22 @@ import {
   getActiveUpcomingEvents,
   getActiveUpcomingSpotlight,
   getEffectiveEventStatus,
+  getEventCoverPhoto,
   getEventCountdown,
   getEventLiveTarget,
+  getEventPhotos,
   getEventScheduleState,
+  hydrateEventWithMedia,
   isEventCurrentlyLive,
   isEventDatePast,
+  isSafeDisplayImageUrl,
   isSafeHttpsUrl,
   isSafeMediaUrl,
   mergeEventsPreferringLive,
   parseGalleryUrls,
   type EventItem,
 } from './events';
+import { formatFileSize, isSafeWebpDataUrl } from './imageUpload';
 
 test('normalizePath enforces leading and trailing slashes', () => {
   assert.equal(normalizePath(''), '/');
@@ -385,4 +390,59 @@ test('event filtering, date formatting, and spotlight expiry work deterministica
   assert.equal(merged[0]?.id, 'firestore-doc-99');
   assert.equal(merged[0]?.videoUrl, 'https://youtu.be/dQw4w9WgXcQ');
 });
+
+test('WebP data URL safety and event media hydration work cleanly', () => {
+  const validWebp = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  assert.equal(isSafeWebpDataUrl(validWebp), true);
+  assert.equal(isSafeWebpDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false);
+  assert.equal(isSafeWebpDataUrl('data:text/html;base64,PGh0bWw+'), false);
+  assert.equal(isSafeWebpDataUrl(`data:image/webp;base64,${'A'.repeat(185_000)}`), false);
+  assert.equal(isSafeMediaUrl(validWebp), false);
+  assert.equal(isSafeDisplayImageUrl(validWebp), true);
+  assert.equal(isSafeDisplayImageUrl('https://cdn.example.com/a.webp'), true);
+  assert.equal(isSafeDisplayImageUrl('javascript:alert(1)'), false);
+
+  assert.equal(formatFileSize(512), '512 B');
+  assert.equal(formatFileSize(64 * 1024), '64 KB');
+  assert.equal(formatFileSize(2.4 * 1024 * 1024), '2.4 MB');
+
+  const baseEvent: EventItem = {
+    id: 'evt-1',
+    title: 'WebP Photo Event',
+    category: 'workshop',
+    status: 'past',
+    eventDate: '2027-01-02',
+    location: 'HQ',
+    summary: 'Workshop with mixed URL and PC WebP photos.',
+    imageUrl: '',
+    galleryUrls: ['https://cdn.example.com/url-photo.webp'],
+    videoUrl: '',
+    registrationUrl: '',
+    mediaCount: 2,
+  };
+  const hydrated = hydrateEventWithMedia(baseEvent, [
+    {
+      id: 'm-cover',
+      role: 'cover',
+      dataUrl: validWebp,
+      width: 1200,
+      height: 1200,
+      byteSize: 48_000,
+    },
+    {
+      id: 'm-gal-1',
+      role: 'gallery',
+      dataUrl: 'data:image/webp;base64,UklGRiAAAABXRUJQVlA4TBQAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+      width: 1000,
+      height: 750,
+      byteSize: 42_000,
+    },
+  ]);
+
+  assert.equal(getEventCoverPhoto(hydrated), validWebp);
+  assert.equal(getEventPhotos(hydrated).length, 3);
+  assert.equal(getEventPhotos(hydrated)[0], validWebp);
+  assert.equal(getEventPhotos(hydrated)[1], 'https://cdn.example.com/url-photo.webp');
+});
+
 

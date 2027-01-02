@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   Plus,
   Radio,
   Trash2,
+  Upload,
   Video,
   X,
 } from 'lucide-react';
@@ -19,23 +20,35 @@ import {
   buildYouTubeThumbUrl,
   extractYouTubeId,
   formatEventDate,
-  getEventPhotos,
   isSafeHttpsUrl,
   isSafeMediaUrl,
   mergeEventsPreferringLive,
   type EventCategory,
   type EventItem,
+  type EventMediaItem,
   type EventStatus,
 } from '../../lib/events';
 import {
   createEventItem,
   deleteEventById,
+  deleteEventMediaItem,
+  fetchEventMediaForAdmin,
   subscribeToAllEventsForAdmin,
   updateEventItem,
+  uploadEventMediaItem,
 } from '../../lib/firebase';
+import {
+  convertImageFileToWebp,
+  formatFileSize,
+  type CompressedWebpImage,
+} from '../../lib/imageUpload';
 
 interface AdminEventsManagerProps {
   onNavigate: (path: string) => void;
+}
+
+interface PendingUploadItem extends CompressedWebpImage {
+  localId: string;
 }
 
 const EMPTY_FORM = {
@@ -54,6 +67,8 @@ const EMPTY_FORM = {
   registrationUrl: '',
 };
 
+const MAX_GALLERY_PHOTOS = 6;
+
 export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [showForm, setShowForm] = useState(false);
@@ -61,10 +76,27 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
   const [editingStaticSource, setEditingStaticSource] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
+
+  // Existing WebP photos saved in Firestore for the event being edited
+  const [savedCoverMedia, setSavedCoverMedia] = useState<EventMediaItem | null>(null);
+  const [savedGalleryMedia, setSavedGalleryMedia] = useState<EventMediaItem[]>([]);
+  const [removedMediaIds, setRemovedMediaIds] = useState<string[]>([]);
+  const [loadingMedia, setLoadingMedia] = useState(false);
+
+  // Newly picked PC/phone images (already auto-converted to WebP in browser)
+  const [pendingCoverUpload, setPendingCoverUpload] = useState<PendingUploadItem | null>(null);
+  const [pendingGalleryUploads, setPendingGalleryUploads] = useState<PendingUploadItem[]>([]);
+  const [convertingCover, setConvertingCover] = useState(false);
+  const [convertingGallery, setConvertingGallery] = useState(false);
+  const [saveProgress, setSaveProgress] = useState('');
+
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const unsub = subscribeToAllEventsForAdmin(
@@ -78,11 +110,26 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     return unsub;
   }, []);
 
+  const resetMediaState = () => {
+    setSavedCoverMedia(null);
+    setSavedGalleryMedia([]);
+    setRemovedMediaIds([]);
+    setPendingCoverUpload(null);
+    setPendingGalleryUploads([]);
+    setLoadingMedia(false);
+    setConvertingCover(false);
+    setConvertingGallery(false);
+    setSaveProgress('');
+    if (coverFileInputRef.current) coverFileInputRef.current.value = '';
+    if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
+  };
+
   const resetForm = () => {
     setForm(EMPTY_FORM);
     setNewGalleryUrl('');
     setEditingId(null);
     setEditingStaticSource(false);
+    resetMediaState();
     setShowForm(false);
     setErrorMsg('');
   };
@@ -91,6 +138,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     setErrorMsg('');
     setStatusMsg('');
     setNewGalleryUrl('');
+    resetMediaState();
     const isStatic = item.source === 'static';
     setEditingId(isStatic ? null : item.id);
     setEditingStaticSource(isStatic);
@@ -103,7 +151,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       facilitator: item.facilitator ?? '',
       summary: item.summary,
       imageUrl: item.imageUrl,
-      galleryUrls: [...(item.galleryUrls ?? [])].filter((u) => isSafeMediaUrl(u)).slice(0, 6),
+      galleryUrls: [...(item.galleryUrls ?? [])].filter((u) => isSafeMediaUrl(u)).slice(0, MAX_GALLERY_PHOTOS),
       videoUrl: item.videoUrl,
       isLive: Boolean(item.isLive),
       liveUrl: item.liveUrl ?? '',
@@ -111,21 +159,95 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     });
     setShowForm(true);
     window.scrollTo({ top: 180, behavior: 'smooth' });
+
+    if (!isStatic && (item.mediaCount ?? 0) > 0) {
+      setLoadingMedia(true);
+      void fetchEventMediaForAdmin(item.id)
+        .then((mediaItems) => {
+          const cover = mediaItems.find((m) => m.role === 'cover') ?? null;
+          const gallery = mediaItems.filter((m) => m.role === 'gallery');
+          setSavedCoverMedia(cover);
+          setSavedGalleryMedia(gallery);
+        })
+        .catch(() => {
+          setErrorMsg('Could not load uploaded PC photos for this event.');
+        })
+        .finally(() => {
+          setLoadingMedia(false);
+        });
+    }
   };
 
-  const handleAddGalleryPhoto = () => {
+  const totalGalleryCount =
+    form.galleryUrls.length + savedGalleryMedia.length + pendingGalleryUploads.length;
+
+  const handleCoverUrlChange = (value: string) => {
+    setForm((prev) => ({ ...prev, imageUrl: value }));
+    if (value.trim()) {
+      // Switching to a URL cover replaces any attached PC cover cleanly
+      setPendingCoverUpload(null);
+      if (savedCoverMedia) {
+        setRemovedMediaIds((prev) =>
+          prev.includes(savedCoverMedia.id) ? prev : [...prev, savedCoverMedia.id]
+        );
+        setSavedCoverMedia(null);
+      }
+    }
+  };
+
+  const handlePickCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setErrorMsg('');
+    setConvertingCover(true);
+    try {
+      const compressed = await convertImageFileToWebp(file);
+      if (savedCoverMedia) {
+        setRemovedMediaIds((prev) =>
+          prev.includes(savedCoverMedia.id) ? prev : [...prev, savedCoverMedia.id]
+        );
+        setSavedCoverMedia(null);
+      }
+      setForm((prev) => ({ ...prev, imageUrl: '' }));
+      setPendingCoverUpload({
+        ...compressed,
+        localId: `cover-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not convert this cover photo to WebP.'
+      );
+    } finally {
+      setConvertingCover(false);
+    }
+  };
+
+  const handleRemoveCover = () => {
+    setForm((prev) => ({ ...prev, imageUrl: '' }));
+    setPendingCoverUpload(null);
+    if (savedCoverMedia) {
+      setRemovedMediaIds((prev) =>
+        prev.includes(savedCoverMedia.id) ? prev : [...prev, savedCoverMedia.id]
+      );
+      setSavedCoverMedia(null);
+    }
+  };
+
+  const handleAddGalleryPhotoUrl = () => {
     const candidate = newGalleryUrl.trim();
     if (!candidate) return;
     if (!isSafeMediaUrl(candidate)) {
       setErrorMsg('Gallery photo URL must start with https:// or /assets/.');
       return;
     }
-    if (form.galleryUrls.length >= 6) {
-      setErrorMsg('Maximum 6 extra gallery photos allowed per event.');
+    if (totalGalleryCount >= MAX_GALLERY_PHOTOS) {
+      setErrorMsg(`Maximum ${MAX_GALLERY_PHOTOS} gallery photos allowed per event (URL + PC combined).`);
       return;
     }
     if (form.galleryUrls.includes(candidate)) {
-      setErrorMsg('This photo is already added to this event.');
+      setErrorMsg('This photo URL is already added to this event.');
       return;
     }
     setErrorMsg('');
@@ -133,17 +255,63 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     setNewGalleryUrl('');
   };
 
-  const handleRemoveGalleryPhoto = (urlToRemove: string) => {
+  const handlePickGalleryFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (fileList.length === 0) return;
+
+    const remainingSlots = MAX_GALLERY_PHOTOS - totalGalleryCount;
+    if (remainingSlots <= 0) {
+      setErrorMsg(`Maximum ${MAX_GALLERY_PHOTOS} gallery photos allowed per event. Delete one first.`);
+      return;
+    }
+
+    const picked = fileList.slice(0, remainingSlots);
+    setErrorMsg('');
+    setConvertingGallery(true);
+    try {
+      const converted: PendingUploadItem[] = [];
+      for (const file of picked) {
+        const compressed = await convertImageFileToWebp(file);
+        converted.push({
+          ...compressed,
+          localId: `gal-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        });
+      }
+      setPendingGalleryUploads((prev) => [...prev, ...converted]);
+      if (fileList.length > remainingSlots) {
+        setErrorMsg(`Added ${converted.length} photo(s). Max ${MAX_GALLERY_PHOTOS} gallery photos allowed per event.`);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not convert one of the selected photos to WebP.'
+      );
+    } finally {
+      setConvertingGallery(false);
+    }
+  };
+
+  const handleRemoveGalleryUrl = (urlToRemove: string) => {
     setForm((prev) => ({
       ...prev,
       galleryUrls: prev.galleryUrls.filter((url) => url !== urlToRemove),
     }));
   };
 
+  const handleRemoveSavedGalleryMedia = (mediaId: string) => {
+    setSavedGalleryMedia((prev) => prev.filter((item) => item.id !== mediaId));
+    setRemovedMediaIds((prev) => (prev.includes(mediaId) ? prev : [...prev, mediaId]));
+  };
+
+  const handleRemovePendingGalleryUpload = (localId: string) => {
+    setPendingGalleryUploads((prev) => prev.filter((item) => item.localId !== localId));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
+    setSaveProgress('');
 
     const title = form.title.trim();
     const summary = form.summary.trim();
@@ -151,7 +319,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     const videoUrl = form.videoUrl.trim();
     const liveUrl = form.liveUrl.trim();
     const registrationUrl = form.registrationUrl.trim();
-    const galleryUrls = form.galleryUrls.filter((u) => isSafeMediaUrl(u)).slice(0, 6);
+    const galleryUrls = form.galleryUrls.filter((u) => isSafeMediaUrl(u)).slice(0, MAX_GALLERY_PHOTOS);
 
     if (title.length < 3 || title.length > 120) {
       setErrorMsg('Please enter a title (3 to 120 characters).');
@@ -182,7 +350,13 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       return;
     }
 
-    const payload = {
+    const finalMediaCount =
+      (savedCoverMedia ? 1 : 0) +
+      (pendingCoverUpload ? 1 : 0) +
+      savedGalleryMedia.length +
+      pendingGalleryUploads.length;
+
+    const basePayload = {
       title,
       category: form.category,
       status: form.status,
@@ -190,7 +364,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       location: form.location.trim(),
       facilitator: form.facilitator.trim(),
       summary,
-      imageUrl,
+      imageUrl: pendingCoverUpload || savedCoverMedia ? '' : imageUrl,
       galleryUrls,
       videoUrl,
       isLive: form.isLive,
@@ -198,19 +372,70 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       registrationUrl,
     };
 
+    const hasMediaChanges =
+      removedMediaIds.length > 0 ||
+      Boolean(pendingCoverUpload) ||
+      pendingGalleryUploads.length > 0;
+
     setSaving(true);
     try {
-      if (editingId) {
-        await updateEventItem(editingId, payload);
-        setStatusMsg('Event updated live on the Events page.');
+      let targetEventId = editingId;
+      if (targetEventId) {
+        await updateEventItem(targetEventId, {
+          ...basePayload,
+          mediaCount: hasMediaChanges
+            ? (savedCoverMedia ? 1 : 0) + savedGalleryMedia.length
+            : finalMediaCount,
+        });
       } else {
-        await createEventItem(payload);
-        setStatusMsg(
-          payload.status === 'hidden'
+        targetEventId = await createEventItem({
+          ...basePayload,
+          mediaCount: 0,
+        });
+      }
+
+      if (targetEventId && hasMediaChanges) {
+        // 1. Delete any removed PC-uploaded WebP docs
+        for (const mediaId of removedMediaIds) {
+          setSaveProgress('Removing deleted photos...');
+          await deleteEventMediaItem(targetEventId, mediaId);
+        }
+
+        // 2. Upload newly selected PC/phone WebP photos into this exact event
+        const uploadQueue: Array<{ role: 'cover' | 'gallery'; item: PendingUploadItem }> = [];
+        if (pendingCoverUpload) {
+          uploadQueue.push({ role: 'cover', item: pendingCoverUpload });
+        }
+        for (const galItem of pendingGalleryUploads) {
+          uploadQueue.push({ role: 'gallery', item: galItem });
+        }
+
+        for (let i = 0; i < uploadQueue.length; i += 1) {
+          const entry = uploadQueue[i];
+          setSaveProgress(`Uploading WebP photo ${i + 1} of ${uploadQueue.length}...`);
+          await uploadEventMediaItem(targetEventId, {
+            role: entry.role,
+            dataUrl: entry.item.dataUrl,
+            width: entry.item.width,
+            height: entry.item.height,
+            byteSize: entry.item.compressedBytes,
+          });
+        }
+
+        // 3. Persist final accurate mediaCount on the parent event doc
+        await updateEventItem(targetEventId, {
+          ...basePayload,
+          mediaCount: Math.min(7, finalMediaCount),
+        });
+      }
+
+      setStatusMsg(
+        editingId
+          ? 'Event & photos updated live on the Events page.'
+          : basePayload.status === 'hidden'
             ? 'Saved as hidden draft.'
             : 'Published live on the Events page.'
-        );
-      }
+      );
       resetForm();
     } catch (err) {
       setErrorMsg(
@@ -220,6 +445,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       );
     } finally {
       setSaving(false);
+      setSaveProgress('');
     }
   };
 
@@ -242,6 +468,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
         isLive: nextStatus === 'upcoming' ? Boolean(item.isLive) : false,
         liveUrl: item.liveUrl ?? '',
         registrationUrl: item.registrationUrl,
+        mediaCount: item.mediaCount ?? 0,
       });
       setStatusMsg(`Updated status to "${nextStatus}".`);
     } catch {
@@ -275,6 +502,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
         isLive: nextLive,
         liveUrl: item.liveUrl ?? '',
         registrationUrl: item.registrationUrl,
+        mediaCount: item.mediaCount ?? 0,
       });
       setStatusMsg(nextLive ? 'Event is now LIVE with a red Join Live button.' : 'Live badge turned off.');
     } catch {
@@ -290,7 +518,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     setStatusMsg('');
     try {
       await deleteEventById(id);
-      setStatusMsg('Event deleted.');
+      setStatusMsg('Event and its uploaded photos deleted.');
       if (editingId === id) {
         resetForm();
       }
@@ -304,6 +532,28 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
   const mergedEvents = mergeEventsPreferringLive(events, STATIC_EVENTS);
   const youtubePreviewId = extractYouTubeId(form.videoUrl);
   const youtubePreviewThumb = buildYouTubeThumbUrl(form.videoUrl);
+  const activeCoverPreview = pendingCoverUpload
+    ? {
+        src: pendingCoverUpload.dataUrl,
+        label: 'WebP Ready (PC Upload)',
+        meta: `${formatFileSize(pendingCoverUpload.originalBytes)} → ${formatFileSize(
+          pendingCoverUpload.compressedBytes
+        )}`,
+      }
+    : savedCoverMedia
+      ? {
+          src: savedCoverMedia.dataUrl,
+          label: 'Uploaded WebP Photo',
+          meta: formatFileSize(savedCoverMedia.byteSize),
+        }
+      : form.imageUrl && isSafeMediaUrl(form.imageUrl)
+        ? {
+            src: form.imageUrl,
+            label: 'Cover Photo (URL)',
+            meta: form.imageUrl,
+          }
+        : null;
+
   const inputClass =
     'w-full rounded-xl border border-[#CED6E4] bg-[#F8F9FC] px-4 py-3 text-sm text-[#051635] focus:bg-white focus:border-[#0037B1] focus:outline-none';
 
@@ -315,7 +565,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
             Events, Photos &amp; Videos ({mergedEvents.length})
           </h2>
           <p className="text-xs text-[#4D5A73] max-w-2xl">
-            Manage workshops, programs, and YouTube highlights straight from your phone or laptop — changes appear live on <strong>/events/</strong> without redeploying.
+            Upload photos straight from your PC or phone (auto-converted to WebP) or paste HTTPS URLs — changes appear live on <strong>/events/</strong> without redeploying.
           </p>
         </div>
 
@@ -330,11 +580,14 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
           <button
             type="button"
             onClick={() => {
-              if (showForm && !editingId) {
+              if (showForm && !editingId && !editingStaticSource) {
                 resetForm();
               } else {
                 setEditingId(null);
+                setEditingStaticSource(false);
+                resetMediaState();
                 setForm(EMPTY_FORM);
+                setNewGalleryUrl('');
                 setErrorMsg('');
                 setStatusMsg('');
                 setShowForm(true);
@@ -342,7 +595,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
             }}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#051635] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#0037B1] transition-colors"
           >
-            {showForm && !editingId ? (
+            {showForm && !editingId && !editingStaticSource ? (
               <>
                 <X className="w-4 h-4" aria-hidden="true" />
                 <span>Close</span>
@@ -358,7 +611,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       </div>
 
       <div className="rounded-2xl bg-[#EEF2FA] border border-[#D4DCEB] px-5 py-3.5 text-xs text-[#31405C] leading-relaxed">
-        <strong>Free media tip:</strong> Paste a <strong>YouTube link</strong> (Public or Unlisted) for videos — fast &amp; unlimited free playback. For photos, paste any <strong>https://</strong> photo link (Cloudflare R2, Cloudinary, etc.) or send photos in AI Studio for WebP upload.
+        <strong>Photos &amp; Videos Tip:</strong> Pick photos directly from your <strong>PC / Phone</strong> (auto-compressed to fast <strong>WebP</strong>) <em>or</em> paste any <strong>https://</strong> photo link. For videos, paste a <strong>YouTube link</strong> (Public or Unlisted) for fast, unlimited playback.
       </div>
 
       {errorMsg ? (
@@ -493,39 +746,64 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
             <div className="space-y-0.5">
               <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#0037B1]">
                 <Images className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Event Photos &amp; Video (Saved Inside This Event)</span>
+                <span>Event Photos &amp; Video (URL or Direct PC Upload · Auto-WebP)</span>
               </span>
               <p className="text-xs text-[#4D5A73]">
-                Add or remove photos and the recap video right here — each item stays inside this exact event.
+                Paste a photo link <strong>or</strong> pick files straight from your computer/phone — every item stays inside this exact event and can be removed anytime.
               </p>
             </div>
 
+            {loadingMedia ? (
+              <p className="text-xs text-[#4D5A73]">Loading existing uploaded photos...</p>
+            ) : null}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* Cover Photo with live preview + 1-tap Remove */}
+              {/* Cover Photo: URL OR Direct PC Upload */}
               <div className="space-y-2.5">
-                <span className="block ax-index text-[10px] text-[#4D5A73]">Cover Photo URL (Optional)</span>
-                <input
-                  type="url"
-                  maxLength={500}
-                  value={form.imageUrl}
-                  onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
-                  placeholder="https://... or /assets/webp/..."
-                  className={inputClass}
-                />
-                {form.imageUrl && isSafeMediaUrl(form.imageUrl) ? (
+                <span className="block ax-index text-[10px] text-[#4D5A73]">
+                  Cover Photo (URL or Upload from PC)
+                </span>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    maxLength={500}
+                    value={form.imageUrl}
+                    onChange={(e) => handleCoverUrlChange(e.target.value)}
+                    placeholder="https://... or /assets/webp/..."
+                    className={`${inputClass} flex-1`}
+                  />
+                  <input
+                    ref={coverFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => void handlePickCoverFile(e)}
+                  />
+                  <button
+                    type="button"
+                    disabled={convertingCover || saving}
+                    onClick={() => coverFileInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-[#051635] text-white text-[11px] uppercase tracking-[0.07em] font-bold hover:bg-[#0037B1] disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#DFFA05]" aria-hidden="true" />
+                    <span>{convertingCover ? 'Converting...' : 'From PC'}</span>
+                  </button>
+                </div>
+
+                {activeCoverPreview ? (
                   <div className="flex items-center gap-3 rounded-xl bg-white border border-[#DCE1EC] p-2">
                     <img
-                      src={form.imageUrl}
+                      src={activeCoverPreview.src}
                       alt="Cover preview"
                       className="w-16 h-16 rounded-lg object-cover shrink-0 bg-[#F1F3F8]"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-[#051635]">Cover Photo Attached</p>
-                      <p className="text-[11px] text-[#5A667E] truncate">{form.imageUrl}</p>
+                      <p className="text-xs font-semibold text-[#051635]">{activeCoverPreview.label}</p>
+                      <p className="text-[11px] text-[#5A667E] truncate">{activeCoverPreview.meta}</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, imageUrl: '' }))}
+                      onClick={handleRemoveCover}
                       aria-label="Remove cover photo"
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-[10px] uppercase tracking-[0.06em] font-bold hover:bg-[#DC2626] hover:text-white transition-colors shrink-0"
                     >
@@ -538,7 +816,9 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
 
               {/* YouTube Video with live thumbnail + 1-tap Remove */}
               <div className="space-y-2.5">
-                <span className="block ax-index text-[10px] text-[#4D5A73]">YouTube Video URL (Optional)</span>
+                <span className="block ax-index text-[10px] text-[#4D5A73]">
+                  YouTube Video URL (Optional)
+                </span>
                 <input
                   type="url"
                   maxLength={500}
@@ -547,6 +827,9 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                   placeholder="https://youtu.be/... or youtube.com/watch?v=..."
                   className={inputClass}
                 />
+                <p className="text-[11px] text-[#5A667E]">
+                  Paste a Public or Unlisted YouTube link for instant smooth playback.
+                </p>
                 {form.videoUrl && youtubePreviewId && youtubePreviewThumb ? (
                   <div className="flex items-center gap-3 rounded-xl bg-white border border-[#DCE1EC] p-2">
                     <img
@@ -575,14 +858,14 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
               </div>
             </div>
 
-            {/* Individual Gallery Photos with per-photo Delete button */}
+            {/* Unified Event Gallery Photos: URL + Direct PC Multi-Upload */}
             <div className="space-y-3 pt-2 border-t border-[#E2E7F0]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="ax-index text-[10px] text-[#4D5A73]">
-                  Event Gallery Photos ({form.galleryUrls.length}/6)
+                  Event Gallery Photos ({totalGalleryCount}/{MAX_GALLERY_PHOTOS})
                 </span>
-                <span className="text-[11px] text-[#5A667E]">
-                  Best format: WebP (Cloudinary f_auto,q_auto or /assets/webp/...)
+                <span className="text-[11px] text-[#065F46] font-medium">
+                  Auto-converted to WebP on upload
                 </span>
               </div>
 
@@ -595,7 +878,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      handleAddGalleryPhoto();
+                      handleAddGalleryPhotoUrl();
                     }
                   }}
                   placeholder="Paste https://... or /assets/webp/... photo URL"
@@ -603,31 +886,102 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                 />
                 <button
                   type="button"
-                  onClick={handleAddGalleryPhoto}
-                  disabled={form.galleryUrls.length >= 6}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-[#0037B1] text-white text-xs uppercase tracking-[0.07em] font-bold hover:bg-[#051635] disabled:opacity-50 transition-colors shrink-0"
+                  onClick={handleAddGalleryPhotoUrl}
+                  disabled={totalGalleryCount >= MAX_GALLERY_PHOTOS || saving}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-[#0037B1] text-white text-[11px] uppercase tracking-[0.07em] font-bold hover:bg-[#051635] disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span>Add Photo</span>
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Add URL</span>
+                </button>
+                <input
+                  ref={galleryFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => void handlePickGalleryFiles(e)}
+                />
+                <button
+                  type="button"
+                  onClick={() => galleryFileInputRef.current?.click()}
+                  disabled={convertingGallery || totalGalleryCount >= MAX_GALLERY_PHOTOS || saving}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-[#051635] text-white text-[11px] uppercase tracking-[0.07em] font-bold hover:bg-[#0037B1] disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#DFFA05]" aria-hidden="true" />
+                  <span>{convertingGallery ? 'Converting...' : 'Upload from PC'}</span>
                 </button>
               </div>
 
-              {form.galleryUrls.length > 0 ? (
+              {totalGalleryCount > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                  {/* URL Gallery Photos */}
                   {form.galleryUrls.map((photoUrl, idx) => (
                     <div
-                      key={`${photoUrl}-${idx}`}
-                      className="relative group rounded-xl overflow-hidden bg-white border border-[#D4DCEB] aspect-square"
+                      key={`url-${photoUrl}-${idx}`}
+                      className="relative rounded-xl overflow-hidden bg-white border border-[#D4DCEB] aspect-square"
                     >
                       <img
                         src={photoUrl}
-                        alt={`Event gallery photo ${idx + 1}`}
+                        alt={`Event URL gallery photo ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#051635]/80 text-white text-[9px] uppercase tracking-[0.05em] font-bold">
+                        URL
+                      </span>
                       <button
                         type="button"
-                        onClick={() => handleRemoveGalleryPhoto(photoUrl)}
-                        aria-label={`Delete gallery photo ${idx + 1}`}
+                        onClick={() => handleRemoveGalleryUrl(photoUrl)}
+                        aria-label={`Delete URL gallery photo ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-[#DC2626] text-white flex items-center justify-center shadow-md hover:bg-[#991B1B] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {/* Saved PC-uploaded WebP Gallery Photos */}
+                  {savedGalleryMedia.map((media, idx) => (
+                    <div
+                      key={`saved-${media.id}`}
+                      className="relative rounded-xl overflow-hidden bg-white border border-[#A7F3D0] aspect-square"
+                    >
+                      <img
+                        src={media.dataUrl}
+                        alt={`Uploaded WebP photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#065F46]/90 text-white text-[9px] uppercase tracking-[0.05em] font-bold">
+                        WebP · {formatFileSize(media.byteSize)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSavedGalleryMedia(media.id)}
+                        aria-label={`Delete uploaded photo ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-[#DC2626] text-white flex items-center justify-center shadow-md hover:bg-[#991B1B] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {/* Newly picked (pending save) PC-uploaded WebP Gallery Photos */}
+                  {pendingGalleryUploads.map((item, idx) => (
+                    <div
+                      key={item.localId}
+                      className="relative rounded-xl overflow-hidden bg-white border-2 border-[#0062FD] aspect-square"
+                    >
+                      <img
+                        src={item.dataUrl}
+                        alt={`New WebP photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#0062FD]/95 text-white text-[9px] uppercase tracking-[0.05em] font-bold">
+                        New · {formatFileSize(item.compressedBytes)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePendingGalleryUpload(item.localId)}
+                        aria-label={`Remove new photo ${idx + 1}`}
                         className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-[#DC2626] text-white flex items-center justify-center shadow-md hover:bg-[#991B1B] transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -707,7 +1061,13 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
               className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#051635] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#0037B1] disabled:opacity-60 transition-colors"
             >
               <CheckCircle2 className="w-4 h-4 text-[#DFFA05]" aria-hidden="true" />
-              <span>{saving ? 'Saving...' : editingId ? 'Save Changes' : 'Save Event'}</span>
+              <span>
+                {saving
+                  ? saveProgress || 'Saving...'
+                  : editingId
+                    ? 'Save Changes'
+                    : 'Save Event'}
+              </span>
             </button>
             <button
               type="button"
@@ -731,7 +1091,10 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
             const isUpcoming = item.status === 'upcoming';
             const isHidden = item.status === 'hidden';
             const dateLabel = formatEventDate(item.eventDate);
-            const photoCount = getEventPhotos(item).length;
+            const urlPhotoCount =
+              (item.imageUrl && isSafeMediaUrl(item.imageUrl) ? 1 : 0) +
+              (item.galleryUrls ?? []).filter((u) => isSafeMediaUrl(u)).length;
+            const photoCount = urlPhotoCount + (item.mediaCount ?? 0);
             const hasVideo = Boolean(extractYouTubeId(item.videoUrl));
 
             return (

@@ -85,6 +85,7 @@ service cloud.firestore {
         && (!('isLive' in data) || data.isLive is bool)
         && (!('liveUrl' in data) || isSafeOptionalHttps(data.liveUrl))
         && (!('registrationUrl' in data) || isSafeOptionalHttps(data.registrationUrl))
+        && (!('mediaCount' in data) || (data.mediaCount is int && data.mediaCount >= 0 && data.mediaCount <= 7))
         && data.createdAt is timestamp;
     }
 
@@ -104,6 +105,7 @@ service cloud.firestore {
           'isLive',
           'liveUrl',
           'registrationUrl',
+          'mediaCount',
           'createdAt'
         ])
         && isValidEventFields(data)
@@ -126,12 +128,35 @@ service cloud.firestore {
           'isLive',
           'liveUrl',
           'registrationUrl',
+          'mediaCount',
           'createdAt',
           'updatedAt'
         ])
         && isValidEventFields(data)
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
+    }
+
+    function isValidEventMediaCreate(data) {
+      return data.keys().hasAll(['role', 'mimeType', 'dataUrl', 'width', 'height', 'byteSize', 'createdAt'])
+        && data.keys().hasOnly(['role', 'mimeType', 'dataUrl', 'width', 'height', 'byteSize', 'createdAt'])
+        && data.role in ['cover', 'gallery']
+        && data.mimeType == 'image/webp'
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 30
+        && data.dataUrl.size() <= 180000
+        && data.dataUrl[0:23] == 'data:image/webp;base64,'
+        && data.width is int
+        && data.width >= 1
+        && data.width <= 2000
+        && data.height is int
+        && data.height >= 1
+        && data.height <= 2000
+        && data.byteSize is int
+        && data.byteSize >= 1
+        && data.byteSize <= 140000
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
     }
 
     // Global default-deny safety net
@@ -197,11 +222,41 @@ service cloud.firestore {
           'isLive',
           'liveUrl',
           'registrationUrl',
+          'mediaCount',
           'updatedAt'
         ]);
 
       allow delete: if isAdmin()
         && isValidId(eventId);
+
+      // Direct PC/phone uploaded WebP photos tied to this event.
+      // Immutable after upload (replace by deleting and uploading a new WebP image).
+      match /media/{mediaId} {
+        allow get: if isValidId(eventId)
+          && isValidId(mediaId)
+          && (
+            get(/databases/$(database)/documents/events/$(eventId)).data.status in ['upcoming', 'past']
+            || isAdmin()
+          );
+
+        allow list: if (
+            request.query.limit <= 10
+            && get(/databases/$(database)/documents/events/$(eventId)).data.status in ['upcoming', 'past']
+          )
+          || (isAdmin() && request.query.limit <= 20);
+
+        allow create: if isAdmin()
+          && isValidId(eventId)
+          && isValidId(mediaId)
+          && isValidEventMediaCreate(incoming())
+          && exists(/databases/$(database)/documents/events/$(eventId));
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          && isValidId(eventId)
+          && isValidId(mediaId);
+      }
     }
   }
 }

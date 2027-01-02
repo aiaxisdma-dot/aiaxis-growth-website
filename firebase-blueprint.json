@@ -110,6 +110,10 @@
           "description": "Optional HTTPS external registration form link.",
           "maxLength": 500
         },
+        "mediaCount": {
+          "type": "number",
+          "description": "Count of direct PC/phone uploaded WebP photos stored in the event media subcollection (0 to 7)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -122,6 +126,47 @@
         }
       },
       "required": ["title", "category", "status", "summary", "createdAt"]
+    },
+    "EventMedia": {
+      "title": "Event Uploaded WebP Photo",
+      "description": "Compressed WebP photo uploaded directly from PC or phone and stored inside its parent event.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["cover", "gallery"],
+          "description": "Whether this photo is the event cover image or a gallery image."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/webp"],
+          "description": "Strict image MIME type enforced after browser WebP conversion."
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Compressed base64 WebP image data URL capped at 180000 characters.",
+          "minLength": 30,
+          "maxLength": 180000
+        },
+        "width": {
+          "type": "number",
+          "description": "Image pixel width after resizing."
+        },
+        "height": {
+          "type": "number",
+          "description": "Image pixel height after resizing."
+        },
+        "byteSize": {
+          "type": "number",
+          "description": "Estimated compressed WebP byte size."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp verified against request.time."
+        }
+      },
+      "required": ["role", "mimeType", "dataUrl", "width", "height", "byteSize", "createdAt"]
     }
   },
   "firestore": {
@@ -132,6 +177,10 @@
     "/events/{eventId}": {
       "schema": { "$ref": "#/entities/Event" },
       "description": "Workshops, programs, upcoming events, photos, and videos. Public reads return upcoming and past items only; only verified admin writes."
+    },
+    "/events/{eventId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/EventMedia" },
+      "description": "Uploaded WebP photos tied to a single event. Public reads allowed only when parent event is upcoming or past; only verified admin creates or deletes."
     }
   }
 }

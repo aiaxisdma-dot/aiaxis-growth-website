@@ -5,11 +5,11 @@ import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   EVENT_CATEGORY_LABELS,
   formatEventDate,
+  getEventCoverPhoto,
   getEventCountdown,
   getEventLiveTarget,
   getEventScheduleState,
   isEventCurrentlyLive,
-  isSafeMediaUrl,
   type EventItem,
 } from '../../lib/events';
 
@@ -83,7 +83,8 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
 
   const now = new Date(nowMs);
   const formattedDate = formatEventDate(event.eventDate);
-  const hasPhoto = Boolean(event.imageUrl && isSafeMediaUrl(event.imageUrl));
+  const coverPhoto = getEventCoverPhoto(event);
+  const hasPhoto = Boolean(coverPhoto);
   const isLiveNow = isEventCurrentlyLive(event);
   const scheduleState = getEventScheduleState(event.eventDate, event.location, now);
   const isInProgress = !isLiveNow && scheduleState === 'in-progress';
@@ -236,7 +237,7 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
           {hasPhoto ? (
             <div className="md:col-span-6 bg-[#07142C] flex items-center justify-center overflow-hidden px-4 pt-3 pb-3 md:p-0">
               <img
-                src={event.imageUrl}
+                src={coverPhoto}
                 alt={event.title}
                 className="w-auto md:w-full h-auto max-h-[210px] sm:max-h-[250px] md:max-h-[460px] aspect-square object-contain rounded-xl md:rounded-none"
               />
