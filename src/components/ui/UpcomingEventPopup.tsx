@@ -213,11 +213,13 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
             </h2>
 
             {event.facilitator ? (
-              <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#DFFA05]/15 border border-[#DFFA05]/50 px-3.5 py-1.5 text-xs font-semibold text-white">
-                <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
-                <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
-                <span>{event.facilitator}</span>
-              </p>
+              <div>
+                <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#DFFA05]/15 border border-[#DFFA05]/50 px-3.5 py-1.5 text-xs font-semibold text-white">
+                  <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                  <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
+                  <span>{event.facilitator}</span>
+                </span>
+              </div>
             ) : null}
 
             <p className="text-sm text-white/85 leading-relaxed">
@@ -227,7 +229,7 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
             {formattedDate || event.location ? (
               <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-4 py-3 space-y-2">
                 {formattedDate ? (
-                  <p className="inline-flex items-center gap-2 ax-index text-[10px] text-white/90">
+                  <p className="flex items-center gap-2 ax-index text-[10px] text-white/90">
                     <Calendar className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
                     <span>{formattedDate}</span>
                   </p>

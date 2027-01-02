@@ -422,19 +422,21 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                         </h2>
 
                         {event.facilitator ? (
-                          <p
-                            className={`inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                              isUpcoming
-                                ? 'bg-[#DFFA05]/15 border border-[#DFFA05]/50 text-white'
-                                : 'bg-[#051635] text-white'
-                            }`}
-                          >
-                            <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
-                            <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">
-                              Facilitator:
+                          <div>
+                            <span
+                              className={`inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                                isUpcoming
+                                  ? 'bg-[#DFFA05]/15 border border-[#DFFA05]/50 text-white'
+                                  : 'bg-[#051635] text-white'
+                              }`}
+                            >
+                              <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                              <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">
+                                Facilitator:
+                              </span>
+                              <span>{event.facilitator}</span>
                             </span>
-                            <span>{event.facilitator}</span>
-                          </p>
+                          </div>
                         ) : null}
 
                         <p
@@ -454,7 +456,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                             }`}
                           >
                             {isUpcoming && formattedDate ? (
-                              <p className="inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] text-white/95">
+                              <p className="flex items-center gap-2 ax-index text-[10px] sm:text-[11px] text-white/95">
                                 <Calendar className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
                                 <span>{formattedDate}</span>
                               </p>

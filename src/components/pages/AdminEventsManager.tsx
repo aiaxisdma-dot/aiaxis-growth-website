@@ -627,17 +627,19 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
 
                   <h3 className="font-poster text-2xl uppercase leading-tight">{item.title}</h3>
                   {item.facilitator ? (
-                    <p
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
-                        isUpcoming
-                          ? 'bg-[#DFFA05]/15 border border-[#DFFA05]/45 text-white'
-                          : 'bg-[#051635] text-white'
-                      }`}
-                    >
-                      <Mic className="w-3 h-3 shrink-0 text-[#DFFA05]" aria-hidden="true" />
-                      <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
-                      <span>{item.facilitator}</span>
-                    </p>
+                    <div>
+                      <span
+                        className={`inline-flex flex-wrap items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                          isUpcoming
+                            ? 'bg-[#DFFA05]/15 border border-[#DFFA05]/45 text-white'
+                            : 'bg-[#051635] text-white'
+                        }`}
+                      >
+                        <Mic className="w-3 h-3 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                        <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
+                        <span>{item.facilitator}</span>
+                      </span>
+                    </div>
                   ) : null}
                   <p className="text-sm leading-relaxed opacity-85 line-clamp-3">{item.summary}</p>
                 </div>

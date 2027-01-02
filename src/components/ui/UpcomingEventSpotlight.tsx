@@ -185,7 +185,7 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
                   {event.title}
                 </h2>
                 {event.location ? (
-                  <p className="inline-flex items-start gap-1.5 text-xs sm:text-[13px] font-medium text-[#2F3B52]">
+                  <p className="flex items-start gap-1.5 text-xs sm:text-[13px] font-medium text-[#2F3B52]">
                     <MapPin
                       className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#0062FD]"
                       aria-hidden="true"
@@ -194,11 +194,13 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
                   </p>
                 ) : null}
                 {event.facilitator ? (
-                  <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#051635] text-white px-3.5 py-1.5 text-xs font-semibold">
-                    <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
-                    <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
-                    <span>{event.facilitator}</span>
-                  </p>
+                  <div className="pt-0.5">
+                    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#051635] text-white px-3.5 py-1.5 text-xs font-semibold">
+                      <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                      <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
+                      <span>{event.facilitator}</span>
+                    </span>
+                  </div>
                 ) : null}
                 {event.summary ? (
                   <p className="text-sm text-[#4D5A73] leading-relaxed line-clamp-2 max-w-[60ch]">
