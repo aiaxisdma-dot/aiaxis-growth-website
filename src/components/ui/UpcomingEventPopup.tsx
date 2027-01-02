@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Calendar, Clock, MapPin, MessageSquare, Radio, X } from 'lucide-react';
+import { ArrowUpRight, Calendar, Clock, MapPin, MessageSquare, Mic, Radio, X } from 'lucide-react';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   EVENT_CATEGORY_LABELS,
@@ -106,14 +106,20 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
         onClick={(e) => e.stopPropagation()}
         className={`relative w-full ${
           hasPhoto ? 'max-w-4xl grid grid-cols-1 md:grid-cols-12' : 'max-w-xl'
-        } rounded-[26px] overflow-hidden bg-[#051635] text-white border border-white/15 shadow-[0_32px_90px_rgba(5,22,53,0.6)] ax-step-swap max-h-[92vh]`}
+        } rounded-[26px] overflow-hidden bg-[#051635] text-white border-2 border-[#0062FD] shadow-[0_32px_90px_rgba(0,98,253,0.28)] ax-step-swap max-h-[92vh]`}
       >
+        {/* Solid bright blue top brand accent line matching homepage spotlight */}
+        <div
+          className={`${hasPhoto ? 'md:col-span-12' : ''} h-[5px] w-full bg-[#0062FD]`}
+          aria-hidden="true"
+        />
+
         {/* Desktop corner Close Button */}
         <button
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Close event announcement"
-          className="hidden md:flex absolute top-3.5 right-3.5 z-10 w-9 h-9 rounded-full bg-[#051635]/90 text-white border border-white/25 hover:bg-[#DFFA05] hover:text-[#051635] hover:border-[#DFFA05] items-center justify-center transition-colors shadow-lg"
+          className="hidden md:flex absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-[#051635]/90 text-white border border-white/25 hover:bg-[#DFFA05] hover:text-[#051635] hover:border-[#DFFA05] items-center justify-center transition-colors shadow-lg"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -121,13 +127,21 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
         {/* Mobile Top Bar (keeps close button clear of the larger poster) */}
         <div className="flex md:hidden items-center justify-between gap-3 px-4 pt-3 pb-2 bg-[#07142C]">
           <span
-            className={`inline-flex items-center gap-1.5 ax-index text-[10px] ${
-              isLiveNow ? 'text-[#FCA5A5]' : 'text-[#DFFA05]'
+            className={`inline-flex items-center gap-2 ax-index text-[10px] ${
+              isLiveNow ? 'text-[#86EFAC] font-bold' : 'text-white'
             }`}
           >
-            <span className="relative inline-flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
-              {isLiveNow ? <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" /> : null}
-              <span className={`relative w-1.5 h-1.5 rounded-full ${isLiveNow ? 'bg-[#EF4444]' : 'bg-[#DFFA05]'}`} />
+            <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+              <span
+                className={`ax-event-ping absolute inset-0 rounded-full ${
+                  isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                }`}
+              />
+              <span
+                className={`relative h-2 w-2 rounded-full ${
+                  isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                }`}
+              />
             </span>
             {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
           </span>
@@ -146,7 +160,7 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
             <img
               src={event.imageUrl}
               alt={event.title}
-              className="w-auto md:w-full h-auto max-h-[290px] md:max-h-[520px] object-contain rounded-xl md:rounded-none"
+              className="w-auto md:w-full h-auto max-h-[290px] md:max-h-[460px] aspect-square object-contain rounded-xl md:rounded-none"
             />
           </div>
         ) : null}
@@ -154,33 +168,35 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
         <div
           className={`${
             hasPhoto ? 'md:col-span-6' : ''
-          } p-5 sm:p-8 flex flex-col justify-between gap-5 sm:gap-6 overflow-y-auto`}
+          } p-5 sm:p-7 flex flex-col justify-between gap-5 overflow-y-auto`}
         >
-          <div className="space-y-3.5 sm:space-y-4">
-            <div className="flex flex-wrap items-center gap-3 md:pr-8">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5 md:pr-11">
               <span
-                className={`hidden md:inline-flex items-center gap-1.5 ax-index text-[10px] ${
-                  isLiveNow ? 'text-[#FCA5A5]' : 'text-[#DFFA05]'
+                className={`hidden md:inline-flex items-center gap-2 ax-index text-[10px] ${
+                  isLiveNow ? 'text-[#86EFAC] font-bold' : 'text-white'
                 }`}
               >
-                <span className="relative inline-flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
-                  {isLiveNow ? <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" /> : null}
-                  <span className={`relative w-1.5 h-1.5 rounded-full ${isLiveNow ? 'bg-[#EF4444]' : 'bg-[#DFFA05]'}`} />
+                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                  <span
+                    className={`ax-event-ping absolute inset-0 rounded-full ${
+                      isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                    }`}
+                  />
+                  <span
+                    className={`relative h-2 w-2 rounded-full ${
+                      isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                    }`}
+                  />
                 </span>
                 {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
               </span>
-              {formattedDate ? (
-                <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-white/75">
-                  <Calendar className="w-3 h-3" aria-hidden="true" />
-                  <span>{formattedDate}</span>
-                </span>
-              ) : null}
               {countdown ? (
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ax-index text-[10px] ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap ${
                     countdown.kind === 'hours' || countdown.kind === 'today'
-                      ? 'bg-[#DFFA05] text-[#051635]'
-                      : 'bg-white/12 text-white border border-white/20'
+                      ? 'bg-[#DFFA05] text-[#051635] border border-[#C6DF00]'
+                      : 'bg-[#0062FD]/25 text-white border border-[#60A5FA]/40'
                   }`}
                 >
                   <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -191,21 +207,39 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
 
             <h2
               id="upcoming-event-popup-title"
-              className="font-poster text-3xl sm:text-4xl uppercase leading-[1.0] text-white"
+              className="font-poster text-3xl sm:text-[38px] uppercase leading-[1.0] text-white"
             >
               {event.title}
             </h2>
 
-            {event.location ? (
-              <p className="inline-flex items-start gap-2 text-xs text-white/75 leading-relaxed">
-                <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#DFFA05]" aria-hidden="true" />
-                <span>{event.location}</span>
+            {event.facilitator ? (
+              <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#DFFA05]/15 border border-[#DFFA05]/50 px-3.5 py-1.5 text-xs font-semibold text-white">
+                <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
+                <span>{event.facilitator}</span>
               </p>
             ) : null}
 
             <p className="text-sm text-white/85 leading-relaxed">
               {event.summary}
             </p>
+
+            {formattedDate || event.location ? (
+              <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-4 py-3 space-y-2">
+                {formattedDate ? (
+                  <p className="inline-flex items-center gap-2 ax-index text-[10px] text-white/90">
+                    <Calendar className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                    <span>{formattedDate}</span>
+                  </p>
+                ) : null}
+                {event.location ? (
+                  <p className="flex items-start gap-2 text-xs text-white/80 leading-relaxed">
+                    <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#DFFA05]" aria-hidden="true" />
+                    <span>{event.location}</span>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-4 border-t border-white/15">
@@ -235,7 +269,7 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setOpen(false)}
-                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
+                className="ax-cta-sheen inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
               >
                 <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Reserve Seat</span>

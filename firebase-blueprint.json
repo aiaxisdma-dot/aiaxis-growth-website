@@ -71,6 +71,11 @@
           "description": "Optional city, venue, or Online label.",
           "maxLength": 100
         },
+        "facilitator": {
+          "type": "string",
+          "description": "Optional facilitator, host, or speaker name and title.",
+          "maxLength": 100
+        },
         "summary": {
           "type": "string",
           "description": "Short description shown on the Events page.",

@@ -71,6 +71,7 @@ service cloud.firestore {
         && data.status in ['upcoming', 'past', 'hidden']
         && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 40))
         && (!('location' in data) || (data.location is string && data.location.size() <= 100))
+        && (!('facilitator' in data) || (data.facilitator is string && data.facilitator.size() <= 100))
         && data.summary is string
         && data.summary.size() >= 10
         && data.summary.size() <= 600
@@ -95,6 +96,7 @@ service cloud.firestore {
           'status',
           'eventDate',
           'location',
+          'facilitator',
           'summary',
           'imageUrl',
           'galleryUrls',
@@ -116,6 +118,7 @@ service cloud.firestore {
           'status',
           'eventDate',
           'location',
+          'facilitator',
           'summary',
           'imageUrl',
           'galleryUrls',
@@ -186,6 +189,7 @@ service cloud.firestore {
           'status',
           'eventDate',
           'location',
+          'facilitator',
           'summary',
           'imageUrl',
           'galleryUrls',

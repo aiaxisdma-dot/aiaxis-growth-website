@@ -879,8 +879,9 @@ export const STATIC_EVENTS: EventItem[] = [
     status: 'upcoming',
     eventDate: '2027-01-02',
     location: '11:00 AM – 4:00 PM · AiAxis Office, Main Training Room / HQ',
+    facilitator: 'Kashif Wazir, Growth Director',
     summary:
-      'Join our on-site one-day training session on turning calls into clients. Learn • Strategize • Grow. Facilitator: Kashif Wazir, Growth Director.',
+      'Join our on-site one-day training session on turning calls into clients. Learn • Strategize • Grow.',
     imageUrl: '/assets/webp/event_turn_words_money.webp',
     galleryUrls: [],
     videoUrl: '',

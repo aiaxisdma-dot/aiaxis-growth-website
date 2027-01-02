@@ -7,6 +7,7 @@ import {
   Clock,
   MapPin,
   MessageSquare,
+  Mic,
   Radio,
 } from 'lucide-react';
 import { buildWhatsAppUrl } from '../../lib/contact';
@@ -98,12 +99,20 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
               <div className="flex flex-wrap items-center gap-2.5">
                 <span
                   className={`inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] ${
-                    isLiveNow ? 'text-[#DC2626] font-bold' : 'text-[#0037B1]'
+                    isLiveNow ? 'text-[#15803D] font-bold' : 'text-[#0037B1]'
                   }`}
                 >
                   <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
-                    <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" />
-                    <span className="relative h-2 w-2 rounded-full bg-[#DC2626]" />
+                    <span
+                      className={`ax-event-ping absolute inset-0 rounded-full ${
+                        isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                      }`}
+                    />
+                    <span
+                      className={`relative h-2 w-2 rounded-full ${
+                        isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                      }`}
+                    />
                   </span>
                   {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
                 </span>
@@ -182,6 +191,13 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
                       aria-hidden="true"
                     />
                     <span>{event.location}</span>
+                  </p>
+                ) : null}
+                {event.facilitator ? (
+                  <p className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#051635] text-white px-3.5 py-1.5 text-xs font-semibold">
+                    <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                    <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
+                    <span>{event.facilitator}</span>
                   </p>
                 ) : null}
                 {event.summary ? (

@@ -297,6 +297,7 @@ export interface EventMutationInput {
   status: EventStatus;
   eventDate?: string;
   location?: string;
+  facilitator?: string;
   summary: string;
   imageUrl?: string;
   galleryUrls?: string[];
@@ -338,6 +339,7 @@ function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
     status,
     eventDate: typeof raw.eventDate === 'string' ? raw.eventDate : '',
     location: typeof raw.location === 'string' ? raw.location : '',
+    facilitator: typeof raw.facilitator === 'string' ? raw.facilitator : '',
     summary: typeof raw.summary === 'string' ? raw.summary : '',
     imageUrl,
     galleryUrls,
@@ -355,6 +357,7 @@ function sanitizeEventPayload(input: EventMutationInput) {
   const summary = input.summary.trim();
   const eventDate = (input.eventDate ?? '').trim();
   const location = (input.location ?? '').trim();
+  const facilitator = (input.facilitator ?? '').trim();
   const imageUrl = (input.imageUrl ?? '').trim();
   const videoUrl = (input.videoUrl ?? '').trim();
   const liveUrl = (input.liveUrl ?? '').trim();
@@ -376,6 +379,9 @@ function sanitizeEventPayload(input: EventMutationInput) {
   }
   if (location.length > 100) {
     throw new Error('Location must be under 100 characters.');
+  }
+  if (facilitator.length > 100) {
+    throw new Error('Facilitator must be under 100 characters.');
   }
   if (imageUrl && !isSafeMediaUrl(imageUrl)) {
     throw new Error('Cover photo URL must start with https:// or /assets/.');
@@ -402,6 +408,7 @@ function sanitizeEventPayload(input: EventMutationInput) {
     status: input.status,
     eventDate,
     location,
+    facilitator,
     summary,
     imageUrl,
     galleryUrls,

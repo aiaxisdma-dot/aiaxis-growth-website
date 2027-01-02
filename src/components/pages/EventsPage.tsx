@@ -8,6 +8,7 @@ import {
   Images,
   MapPin,
   MessageSquare,
+  Mic,
   Play,
   Radio,
   X,
@@ -268,17 +269,24 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                 return (
                   <article
                     key={event.id}
-                    className={`rounded-[24px] overflow-hidden border ${
+                    className={`rounded-[26px] overflow-hidden ${
                       isSingleFeature
                         ? 'grid grid-cols-1 lg:grid-cols-12'
                         : 'flex flex-col justify-between'
                     } ${
                       isUpcoming
-                        ? 'bg-[#051635] text-white border-[#051635]'
-                        : 'bg-white text-[#051635] border-[#DCE1EC]'
+                        ? 'bg-[#051635] text-white border-2 border-[#0062FD] shadow-[0_22px_56px_rgba(0,98,253,0.16)]'
+                        : 'bg-white text-[#051635] border border-[#DCE1EC]'
                     }`}
                   >
-                    <div className={isSingleFeature ? 'lg:col-span-6 flex items-stretch' : ''}>
+                    {isUpcoming ? (
+                      <div
+                        className={`${isSingleFeature ? 'lg:col-span-12' : ''} h-[5px] w-full bg-[#0062FD]`}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+
+                    <div className={isSingleFeature ? 'lg:col-span-5 flex items-stretch' : ''}>
                       {/* Media Top: Click-to-Play YouTube Video OR Cover Photo */}
                       {videoId && embedUrl ? (
                         <div className="aspect-[16/9] w-full bg-[#071022] relative overflow-hidden">
@@ -316,9 +324,9 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                         <button
                           type="button"
                           onClick={() => setLightbox({ title: event.title, photos, index: 0 })}
-                          className={`w-full block relative overflow-hidden group ${
+                          className={`w-full relative overflow-hidden group ${
                             isUpcoming ? 'bg-[#07142C]' : 'bg-[#F1F3F8]'
-                          }`}
+                          } ${isSingleFeature ? 'flex items-center justify-center' : 'block'}`}
                           aria-label={`Open photos for ${event.title}`}
                         >
                           <img
@@ -326,7 +334,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                             alt={event.title}
                             loading="lazy"
                             className={`w-full object-contain mx-auto group-hover:scale-[1.015] transition-transform duration-300 ${
-                              isSingleFeature ? 'h-full' : 'h-auto max-h-[540px]'
+                              isSingleFeature ? 'aspect-square' : 'h-auto max-h-[540px]'
                             }`}
                           />
                           {photos.length > 1 ? (
@@ -343,54 +351,66 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                     <div
                       className={
                         isSingleFeature
-                          ? 'lg:col-span-6 flex flex-col justify-between'
+                          ? 'lg:col-span-7 flex flex-col justify-between'
                           : 'flex flex-col justify-between flex-1'
                       }
                     >
                       {/* Card Body */}
                       <div className={isSingleFeature ? 'p-7 sm:p-10 lg:p-12 space-y-5' : 'p-6 sm:p-8 space-y-4'}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`inline-flex items-center gap-2 ax-index text-[10px] ${
-                              isLiveNow
-                                ? 'text-[#FCA5A5] font-bold'
-                                : isUpcoming
-                                  ? 'text-[#DFFA05]'
-                                  : 'text-[#0037B1]'
-                            }`}
-                          >
-                            {isLiveNow ? (
-                              <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
-                                <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" />
-                                <span className="relative h-2 w-2 rounded-full bg-[#DC2626]" />
-                              </span>
-                            ) : null}
-                            {isLiveNow ? 'LIVE NOW' : isUpcoming ? 'Upcoming' : 'Past'} · {EVENT_CATEGORY_LABELS[event.category]}
-                          </span>
+                        <div
+                          className={`flex flex-wrap items-center justify-between gap-2.5 pb-3.5 border-b ${
+                            isUpcoming ? 'border-white/10' : 'border-[#E6EBF3]'
+                          }`}
+                        >
                           <div className="flex flex-wrap items-center gap-2.5">
+                            <span
+                              className={`inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] ${
+                                isLiveNow
+                                  ? isUpcoming
+                                    ? 'text-[#86EFAC] font-bold'
+                                    : 'text-[#15803D] font-bold'
+                                  : isUpcoming
+                                    ? 'text-white'
+                                    : 'text-[#0037B1]'
+                              }`}
+                            >
+                              {isLiveNow || isUpcoming ? (
+                                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                                  <span
+                                    className={`ax-event-ping absolute inset-0 rounded-full ${
+                                      isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                                    }`}
+                                  />
+                                  <span
+                                    className={`relative h-2 w-2 rounded-full ${
+                                      isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                                    }`}
+                                  />
+                                </span>
+                              ) : null}
+                              {isLiveNow ? 'LIVE NOW' : isUpcoming ? 'Upcoming' : 'Past'} · {EVENT_CATEGORY_LABELS[event.category]}
+                            </span>
                             {countdown ? (
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ax-index text-[10px] ${
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap ${
                                   countdown.kind === 'hours' || countdown.kind === 'today'
-                                    ? 'bg-[#DFFA05] text-[#051635]'
-                                    : 'bg-white/12 text-white border border-white/20'
+                                    ? 'bg-[#DFFA05] text-[#051635] border border-[#C6DF00]'
+                                    : 'bg-[#0062FD]/25 text-white border border-[#60A5FA]/40'
                                 }`}
                               >
                                 <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
                                 <span>{countdown.label}</span>
                               </span>
                             ) : null}
-                            {formattedDate ? (
-                              <span
-                                className={`inline-flex items-center gap-1.5 ax-index text-[10px] ${
-                                  isUpcoming ? 'text-white/80' : 'text-[#5A667E]'
-                                }`}
-                              >
-                                <Calendar className="w-3 h-3" aria-hidden="true" />
-                                <span>{formattedDate}</span>
-                              </span>
-                            ) : null}
                           </div>
+                          {!isUpcoming && formattedDate ? (
+                            <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#5A667E]">
+                              <Calendar className="w-3 h-3" aria-hidden="true" />
+                              <span>{formattedDate}</span>
+                            </span>
+                          ) : isUpcoming ? (
+                            <span className="ax-index text-[10px] text-white/65">Limited Seats</span>
+                          ) : null}
                         </div>
 
                         <h2
@@ -401,14 +421,19 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                           {event.title}
                         </h2>
 
-                        {event.location ? (
+                        {event.facilitator ? (
                           <p
-                            className={`inline-flex items-center gap-1.5 text-xs ${
-                              isUpcoming ? 'text-white/70' : 'text-[#5A667E]'
+                            className={`inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                              isUpcoming
+                                ? 'bg-[#DFFA05]/15 border border-[#DFFA05]/50 text-white'
+                                : 'bg-[#051635] text-white'
                             }`}
                           >
-                            <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            <span>{event.location}</span>
+                            <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                            <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">
+                              Facilitator:
+                            </span>
+                            <span>{event.facilitator}</span>
                           </p>
                         ) : null}
 
@@ -419,6 +444,38 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                         >
                           {event.summary}
                         </p>
+
+                        {(isUpcoming && (formattedDate || event.location)) || (!isUpcoming && event.location) ? (
+                          <div
+                            className={`rounded-2xl px-4 py-3.5 space-y-2 border ${
+                              isUpcoming
+                                ? 'bg-white/[0.05] border-white/10'
+                                : 'bg-[#F6F7FA] border-[#E6EBF3]'
+                            }`}
+                          >
+                            {isUpcoming && formattedDate ? (
+                              <p className="inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] text-white/95">
+                                <Calendar className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                                <span>{formattedDate}</span>
+                              </p>
+                            ) : null}
+                            {event.location ? (
+                              <p
+                                className={`flex items-start gap-2 text-xs leading-relaxed ${
+                                  isUpcoming ? 'text-white/80' : 'text-[#3A465C]'
+                                }`}
+                              >
+                                <MapPin
+                                  className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                                    isUpcoming ? 'text-[#DFFA05]' : 'text-[#0062FD]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                <span>{event.location}</span>
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null}
 
                         {/* Extra Thumbnail Strip for Photo Albums */}
                         {photos.length > 1 ? (
@@ -494,7 +551,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                               href={event.registrationUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors"
+                              className="ax-cta-sheen inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors"
                             >
                               <span>Register Now</span>
                               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
@@ -507,7 +564,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                             className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs uppercase tracking-[0.08em] font-bold transition-colors ${
                               event.registrationUrl
                                 ? 'border border-white/35 text-white hover:bg-white hover:text-[#051635]'
-                                : 'bg-[#DFFA05] text-[#051635] hover:bg-white'
+                                : 'ax-cta-sheen bg-[#DFFA05] text-[#051635] hover:bg-white'
                             }`}
                           >
                             <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />

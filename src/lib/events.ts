@@ -9,6 +9,7 @@ export interface EventItem {
   status: EventStatus;
   eventDate: string;
   location: string;
+  facilitator?: string;
   summary: string;
   imageUrl: string;
   galleryUrls: string[];
@@ -119,8 +120,14 @@ export function formatEventDate(raw: string): string {
 export function isEventDatePast(raw: string, todayIso?: string): boolean {
   const value = raw.trim();
   if (!ISO_DATE_PATTERN.test(value)) return false;
-  const reference = todayIso ?? new Date().toISOString().slice(0, 10);
-  return value < reference;
+  if (todayIso) {
+    return value < todayIso;
+  }
+  const now = new Date();
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  return value < localToday;
 }
 
 export interface EventCountdown {
