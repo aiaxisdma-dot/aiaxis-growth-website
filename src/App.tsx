@@ -41,10 +41,12 @@ function readInitialSearchService(): string {
   return params.get('service') ?? '';
 }
 
-function readInitialAdminTab(): 'reviews' | 'events' {
+function readInitialAdminTab(): 'reviews' | 'events' | 'leads' {
   if (typeof window === 'undefined') return 'reviews';
   const params = new URLSearchParams(window.location.search);
-  return params.get('tab') === 'events' ? 'events' : 'reviews';
+  const tab = params.get('tab');
+  if (tab === 'events' || tab === 'leads') return tab;
+  return 'reviews';
 }
 
 export default function App() {
@@ -54,7 +56,7 @@ export default function App() {
   const [selectedServiceForContact, setSelectedServiceForContact] = useState<string>(() =>
     readInitialSearchService()
   );
-  const [selectedAdminTab, setSelectedAdminTab] = useState<'reviews' | 'events'>(() =>
+  const [selectedAdminTab, setSelectedAdminTab] = useState<'reviews' | 'events' | 'leads'>(() =>
     readInitialAdminTab()
   );
 
@@ -84,7 +86,8 @@ export default function App() {
     if (queryString) {
       const params = new URLSearchParams(queryString);
       setSelectedServiceForContact(params.get('service') ?? '');
-      setSelectedAdminTab(params.get('tab') === 'events' ? 'events' : 'reviews');
+      const tab = params.get('tab');
+      setSelectedAdminTab(tab === 'events' || tab === 'leads' ? tab : 'reviews');
     } else {
       if (nextRoute.page !== 'contact') {
         setSelectedServiceForContact('');

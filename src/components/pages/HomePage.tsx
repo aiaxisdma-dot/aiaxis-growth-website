@@ -41,6 +41,7 @@ import {
 } from '../ui/Primitives';
 import { ReviewerAvatar } from '../ui/ReviewerAvatar';
 import { ReviewsCarousel } from '../ui/ReviewsCarousel';
+import { AuditChecklistSection } from '../ui/AuditChecklistSection';
 import { FounderPortraitFrame, HeroGrowthOrbit, RuledGrowthStack } from '../ui/ServiceVisuals';
 import { UpcomingEventPopup } from '../ui/UpcomingEventPopup';
 import { UpcomingEventSpotlight } from '../ui/UpcomingEventSpotlight';
@@ -930,6 +931,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
         </div>
       </section>
+
+      {/* 8b. FREE AUDIT & CHECKLIST PDF — SAME-SCREEN INSTANT UNLOCK */}
+      <ErrorBoundary fallbackMessage="The free audit section could not load right now.">
+        <AuditChecklistSection />
+      </ErrorBoundary>
 
       {/* 9. COMPACT SWISS FAQ */}
       <section className="bg-[#F6F7FA] py-16 md:py-22 border-t border-[#E1E6F0]">

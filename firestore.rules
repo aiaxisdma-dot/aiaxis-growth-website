@@ -167,6 +167,47 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isSafeOptionalAuditUrl(value) {
+      return value is string
+        && value.size() <= 200
+        && (value == '' || value.matches('^https?://.+'));
+    }
+
+    function isValidAuditLeadCreate(data) {
+      return data.keys().hasAll(['name', 'contact', 'goal', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'contact', 'websiteUrl', 'goal', 'status', 'source', 'createdAt'])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 80
+        && data.contact is string
+        && data.contact.size() >= 5
+        && data.contact.size() <= 120
+        && (!('websiteUrl' in data) || isSafeOptionalAuditUrl(data.websiteUrl))
+        && data.goal in ['website', 'seo', 'marketing', 'automation', 'full-growth']
+        && data.status == 'new'
+        && (!('source' in data) || (data.source is string && data.source.size() <= 60))
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidAuditLeadUpdate(data) {
+      return data.keys().hasAll(['name', 'contact', 'goal', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'contact', 'websiteUrl', 'goal', 'status', 'source', 'createdAt', 'updatedAt'])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 80
+        && data.contact is string
+        && data.contact.size() >= 5
+        && data.contact.size() <= 120
+        && (!('websiteUrl' in data) || isSafeOptionalAuditUrl(data.websiteUrl))
+        && data.goal in ['website', 'seo', 'marketing', 'automation', 'full-growth']
+        && data.status in ['new', 'contacted', 'closed']
+        && (!('source' in data) || (data.source is string && data.source.size() <= 60))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // Global default-deny safety net
     match /{document=**} {
       allow read, write: if false;
@@ -265,6 +306,29 @@ service cloud.firestore {
           && isValidId(eventId)
           && isValidId(mediaId);
       }
+    }
+
+    // Private free-audit & checklist unlock leads:
+    // - Anyone can submit a strictly validated status='new' lead.
+    // - Strictly private: NOBODY except verified admin (aiaxisdma@gmail.com) can get, list, update status, or delete.
+    match /auditLeads/{leadId} {
+      allow get: if isAdmin() && isValidId(leadId);
+
+      allow list: if isAdmin() && request.query.limit <= 100;
+
+      allow create: if isValidId(leadId)
+        && isValidAuditLeadCreate(incoming());
+
+      allow update: if isAdmin()
+        && isValidId(leadId)
+        && isValidAuditLeadUpdate(incoming())
+        && incoming().name == existing().name
+        && incoming().contact == existing().contact
+        && incoming().goal == existing().goal
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(leadId);
     }
   }
 }

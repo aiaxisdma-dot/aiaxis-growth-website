@@ -40,6 +40,11 @@ import {
   isSafeAvatarWebpDataUrl,
   isSafeWebpDataUrl,
 } from './imageUpload';
+import {
+  validateAuditLeadForm,
+  type AuditGoal,
+  type AuditLeadStatus,
+} from './leads';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -704,5 +709,139 @@ export async function deleteAllEventMedia(eventId: string): Promise<void> {
     // Allow parent delete attempt even if media subcollection is empty or inaccessible
   }
 }
+
+const AUDIT_LEADS_COLLECTION = 'auditLeads';
+
+export interface AuditLeadRecord {
+  id: string;
+  name: string;
+  contact: string;
+  websiteUrl: string;
+  goal: AuditGoal;
+  status: AuditLeadStatus;
+  source: string;
+  createdAt?: Timestamp | null;
+  createdAtMs: number;
+}
+
+export interface NewAuditLeadInput {
+  name: string;
+  contact: string;
+  websiteUrl?: string;
+  goal: AuditGoal;
+  source?: string;
+}
+
+function mapAuditLeadDoc(id: string, data: Record<string, unknown>): AuditLeadRecord | null {
+  const name = typeof data.name === 'string' ? data.name.trim() : '';
+  const contact = typeof data.contact === 'string' ? data.contact.trim() : '';
+  if (!name || !contact) return null;
+
+  const rawGoal = typeof data.goal === 'string' ? data.goal : 'full-growth';
+  const goal: AuditGoal =
+    rawGoal === 'website' ||
+    rawGoal === 'seo' ||
+    rawGoal === 'marketing' ||
+    rawGoal === 'automation' ||
+    rawGoal === 'full-growth'
+      ? rawGoal
+      : 'full-growth';
+
+  const rawStatus = typeof data.status === 'string' ? data.status : 'new';
+  const status: AuditLeadStatus =
+    rawStatus === 'contacted' || rawStatus === 'closed' ? rawStatus : 'new';
+
+  const createdAt = (data.createdAt as Timestamp | undefined) ?? null;
+  const createdAtMs =
+    createdAt && typeof createdAt.toMillis === 'function' ? createdAt.toMillis() : 0;
+
+  return {
+    id,
+    name,
+    contact,
+    websiteUrl: typeof data.websiteUrl === 'string' ? data.websiteUrl.trim() : '',
+    goal,
+    status,
+    source: typeof data.source === 'string' ? data.source.trim() : 'home-audit-section',
+    createdAt,
+    createdAtMs,
+  };
+}
+
+export async function submitAuditLead(input: NewAuditLeadInput): Promise<void> {
+  const check = validateAuditLeadForm({
+    name: input.name,
+    contact: input.contact,
+    websiteUrl: input.websiteUrl ?? '',
+    goal: input.goal,
+  });
+  if (!check.valid || !check.sanitized) {
+    throw new Error(check.error || 'Please check your details and try again.');
+  }
+
+  const payload: Record<string, unknown> = {
+    name: check.sanitized.name,
+    contact: check.sanitized.contact,
+    goal: check.sanitized.goal,
+    status: 'new',
+    source: (input.source ?? 'home-audit-section').slice(0, 60),
+    createdAt: serverTimestamp(),
+  };
+  if (check.sanitized.websiteUrl) {
+    payload.websiteUrl = check.sanitized.websiteUrl;
+  }
+
+  try {
+    await addDoc(collection(db, AUDIT_LEADS_COLLECTION), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, AUDIT_LEADS_COLLECTION);
+  }
+}
+
+export function subscribeToAuditLeadsForAdmin(
+  onData: (items: AuditLeadRecord[]) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const leadsQuery = query(collection(db, AUDIT_LEADS_COLLECTION), limit(100));
+  return onSnapshot(
+    leadsQuery,
+    (snapshot) => {
+      const items = snapshot.docs
+        .map((docSnap) => mapAuditLeadDoc(docSnap.id, docSnap.data() as Record<string, unknown>))
+        .filter((item): item is AuditLeadRecord => item !== null)
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onData(items);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, AUDIT_LEADS_COLLECTION);
+      }
+    }
+  );
+}
+
+export async function setAuditLeadStatus(id: string, status: AuditLeadStatus): Promise<void> {
+  const path = `${AUDIT_LEADS_COLLECTION}/${id}`;
+  try {
+    await updateDoc(doc(db, AUDIT_LEADS_COLLECTION, id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAuditLeadById(id: string): Promise<void> {
+  const path = `${AUDIT_LEADS_COLLECTION}/${id}`;
+  try {
+    await deleteDoc(doc(db, AUDIT_LEADS_COLLECTION, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 
 

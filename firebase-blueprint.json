@@ -172,6 +172,56 @@
         }
       },
       "required": ["role", "mimeType", "dataUrl", "width", "height", "byteSize", "createdAt"]
+    },
+    "AuditLead": {
+      "title": "Free Audit & Checklist Request",
+      "description": "Private lead submitted from the website free audit intake form to unlock the AiAxis checklist PDF. Strictly owner-read only.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Visitor full name or business contact name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "contact": {
+          "type": "string",
+          "description": "WhatsApp number or email address for audit follow-up.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Optional website or social page URL to audit.",
+          "maxLength": 200
+        },
+        "goal": {
+          "type": "string",
+          "enum": ["website", "seo", "marketing", "automation", "full-growth"],
+          "description": "Primary growth goal selected by the visitor."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "contacted", "closed"],
+          "description": "Owner-managed follow-up pipeline status. Always 'new' on create."
+        },
+        "source": {
+          "type": "string",
+          "description": "Optional source tag identifying which page/section submitted the lead.",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp verified against request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned status update timestamp verified against request.time."
+        }
+      },
+      "required": ["name", "contact", "goal", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -186,6 +236,10 @@
     "/events/{eventId}/media/{mediaId}": {
       "schema": { "$ref": "#/entities/EventMedia" },
       "description": "Uploaded WebP photos tied to a single event. Public reads allowed only when parent event is upcoming or past; only verified admin creates or deletes."
+    },
+    "/auditLeads/{leadId}": {
+      "schema": { "$ref": "#/entities/AuditLead" },
+      "description": "Private audit & checklist unlock requests. Visitors can create validated status='new' entries only; only verified admin can read, list, update status, or delete."
     }
   }
 }

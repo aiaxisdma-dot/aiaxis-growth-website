@@ -21,10 +21,11 @@ import {
 import { SectionKicker } from '../ui/Primitives';
 import { ReviewerAvatar } from '../ui/ReviewerAvatar';
 import { AdminEventsManager } from './AdminEventsManager';
+import { AdminLeadsManager } from './AdminLeadsManager';
 
 interface AdminReviewsPageProps {
   onNavigate: (path: string) => void;
-  initialTab?: 'reviews' | 'events';
+  initialTab?: 'reviews' | 'events' | 'leads';
 }
 
 function formatReviewDate(item: PublishedReviewRecord): string {
@@ -43,7 +44,7 @@ function formatReviewDate(item: PublishedReviewRecord): string {
 }
 
 export function AdminReviewsPage({ onNavigate, initialTab = 'reviews' }: AdminReviewsPageProps) {
-  const [activeTab, setActiveTab] = useState<'reviews' | 'events'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'reviews' | 'events' | 'leads'>(initialTab);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [reviews, setReviews] = useState<PublishedReviewRecord[]>([]);
@@ -263,10 +264,26 @@ export function AdminReviewsPage({ onNavigate, initialTab = 'reviews' }: AdminRe
                   <span aria-hidden="true" className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#0037B1]" />
                 ) : null}
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'leads'}
+                onClick={() => setActiveTab('leads')}
+                className={`pb-3.5 text-xs uppercase tracking-[0.08em] font-bold relative whitespace-nowrap transition-colors ${
+                  activeTab === 'leads' ? 'text-[#0037B1]' : 'text-[#5A667E] hover:text-[#051635]'
+                }`}
+              >
+                <span>Leads</span>
+                {activeTab === 'leads' ? (
+                  <span aria-hidden="true" className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#0037B1]" />
+                ) : null}
+              </button>
             </div>
 
             {activeTab === 'events' ? (
               <AdminEventsManager onNavigate={onNavigate} />
+            ) : activeTab === 'leads' ? (
+              <AdminLeadsManager />
             ) : (
             <div className="space-y-12">
             <div className="rounded-2xl bg-[#EEF2FA] border border-[#D4DCEB] px-5 py-4 text-xs text-[#31405C] leading-relaxed">

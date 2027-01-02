@@ -46,6 +46,14 @@ import {
   getReviewerInitials,
   wrapReviewIndex,
 } from './reviews';
+import {
+  buildAuditWhatsAppMessage,
+  buildContactHref,
+  getAuditGoalLabel,
+  isValidLeadContact,
+  normalizeWebsiteUrl,
+  validateAuditLeadForm,
+} from './leads';
 
 test('normalizePath enforces leading and trailing slashes', () => {
   assert.equal(normalizePath(''), '/');
@@ -489,6 +497,56 @@ test('reviews helpers auto-hide sample reviews, compute initials, wrap smoothly,
   assert.equal(isSafeAvatarWebpDataUrl(validAvatar), true);
   assert.equal(isSafeAvatarWebpDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false);
   assert.equal(isSafeAvatarWebpDataUrl(`data:image/webp;base64,${'A'.repeat(35_000)}`), false);
+});
+
+test('audit lead helpers validate WhatsApp/email, sanitize URLs, and build follow-up links', () => {
+  assert.equal(isValidLeadContact('aiaxisdma@gmail.com'), true);
+  assert.equal(isValidLeadContact('+92 330 4062910'), true);
+  assert.equal(isValidLeadContact('123'), false);
+  assert.equal(isValidLeadContact('bad-email@'), false);
+
+  assert.equal(normalizeWebsiteUrl(''), '');
+  assert.equal(normalizeWebsiteUrl('aiaxisdma.com'), 'https://aiaxisdma.com');
+  assert.equal(normalizeWebsiteUrl('https://instagram.com/aiaxis1/'), 'https://instagram.com/aiaxis1/');
+  assert.equal(normalizeWebsiteUrl('javascript:alert(1)'), '');
+  assert.equal(normalizeWebsiteUrl('data:text/html,<script>'), '');
+  assert.equal(normalizeWebsiteUrl('not a url'), '');
+
+  assert.equal(buildContactHref('owner@example.com'), 'mailto:owner@example.com');
+  assert.equal(buildContactHref('+92 300 1234567'), 'https://wa.me/923001234567');
+  assert.equal(buildContactHref('abc'), null);
+
+  const bad = validateAuditLeadForm({
+    name: 'A',
+    contact: '123',
+    websiteUrl: '',
+    goal: 'website',
+  });
+  assert.equal(bad.valid, false);
+
+  const badUrl = validateAuditLeadForm({
+    name: 'Tariq Ali',
+    contact: 'tariq@example.com',
+    websiteUrl: 'javascript:alert(1)',
+    goal: 'seo',
+  });
+  assert.equal(badUrl.valid, false);
+
+  const ok = validateAuditLeadForm({
+    name: '  Tariq Ali  ',
+    contact: '+92 300 1234567',
+    websiteUrl: 'crescent.pk',
+    goal: 'automation',
+  });
+  assert.equal(ok.valid, true);
+  assert.equal(ok.sanitized?.name, 'Tariq Ali');
+  assert.equal(ok.sanitized?.websiteUrl, 'https://crescent.pk');
+  assert.equal(getAuditGoalLabel('automation'), 'AI Automation & WhatsApp');
+
+  const msg = buildAuditWhatsAppMessage(ok.sanitized!);
+  assert.match(msg, /Tariq Ali/);
+  assert.match(msg, /https:\/\/crescent\.pk/);
+  assert.match(msg, /AI Automation & WhatsApp/);
 });
 
 
