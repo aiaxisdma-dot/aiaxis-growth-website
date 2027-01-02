@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, Minus, Plus } from 'lucide-react';
+import aiaxisLogo from '../../assets/aiaxis-logo.webp';
 
 interface BrandMarkProps {
   inverted?: boolean;
@@ -10,9 +11,12 @@ export function BrandMark({ inverted = false, className = '' }: BrandMarkProps) 
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
       <img
-        src="/assets/aistudio/Gemini_Generated_Image_db57f90fd99719b1_ff2c853d.png"
+        src={aiaxisLogo}
         alt=""
         aria-hidden="true"
+        width={28}
+        height={28}
+        decoding="sync"
         className="w-7 h-7 object-contain shrink-0"
       />
       <span
