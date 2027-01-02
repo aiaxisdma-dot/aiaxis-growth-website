@@ -94,25 +94,103 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
     onNavigate('/events/');
   };
 
+  const actionButtons = (
+    <>
+      {isLiveNow && liveTarget.type === 'external' ? (
+        <a
+          href={liveTarget.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setOpen(false)}
+          className="ax-cta-sheen flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
+        >
+          <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Join Live</span>
+        </a>
+      ) : isLiveNow && liveTarget.type === 'youtube-embed' ? (
+        <button
+          type="button"
+          onClick={handleViewDetails}
+          className="ax-cta-sheen flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
+        >
+          <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Join Live</span>
+        </button>
+      ) : (
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setOpen(false)}
+          className="ax-cta-sheen flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
+        >
+          <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Reserve Seat</span>
+        </a>
+      )}
+
+      <button
+        type="button"
+        onClick={handleViewDetails}
+        className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full border border-white/30 text-white text-xs uppercase tracking-[0.08em] font-semibold hover:bg-white hover:text-[#051635] transition-colors whitespace-nowrap"
+      >
+        <span>View Details</span>
+        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      </button>
+    </>
+  );
+
+  const statusBadge = (
+    <span
+      className={`inline-flex items-center gap-2 ax-index text-[10px] ${
+        isLiveNow ? 'text-[#86EFAC] font-bold' : 'text-white'
+      }`}
+    >
+      <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+        <span
+          className={`ax-event-ping absolute inset-0 rounded-full ${
+            isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+          }`}
+        />
+        <span
+          className={`relative h-2 w-2 rounded-full ${
+            isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+          }`}
+        />
+      </span>
+      {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
+    </span>
+  );
+
+  const countdownBadge = countdown ? (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap ${
+        countdown.kind === 'hours' || countdown.kind === 'today'
+          ? 'bg-[#DFFA05] text-[#051635] border border-[#C6DF00]'
+          : 'bg-[#0062FD]/25 text-white border border-[#60A5FA]/40'
+      }`}
+    >
+      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+      <span>{countdown.label}</span>
+    </span>
+  ) : null;
+
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="upcoming-event-popup-title"
       onClick={() => setOpen(false)}
-      className="fixed inset-0 z-[80] bg-[#051635]/80 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center"
+      className="fixed inset-0 z-[80] bg-[#051635]/80 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className={`relative w-full ${
-          hasPhoto ? 'max-w-4xl grid grid-cols-1 md:grid-cols-12' : 'max-w-xl'
-        } rounded-[26px] overflow-hidden bg-[#051635] text-white border-2 border-[#0062FD] shadow-[0_32px_90px_rgba(0,98,253,0.28)] ax-step-swap max-h-[92vh]`}
+          hasPhoto ? 'max-w-4xl' : 'max-w-xl'
+        } flex flex-col rounded-[24px] overflow-hidden bg-[#051635] text-white border-2 border-[#0062FD] shadow-[0_32px_90px_rgba(0,98,253,0.28)] ax-step-swap max-h-[88dvh] md:max-h-[92vh]`}
       >
         {/* Solid bright blue top brand accent line matching homepage spotlight */}
-        <div
-          className={`${hasPhoto ? 'md:col-span-12' : ''} h-[5px] w-full bg-[#0062FD]`}
-          aria-hidden="true"
-        />
+        <div className="shrink-0 h-[5px] w-full bg-[#0062FD]" aria-hidden="true" />
 
         {/* Desktop corner Close Button */}
         <button
@@ -124,27 +202,11 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
 
-        {/* Mobile Top Bar (keeps close button clear of the larger poster) */}
-        <div className="flex md:hidden items-center justify-between gap-3 px-4 pt-3 pb-2 bg-[#07142C]">
-          <span
-            className={`inline-flex items-center gap-2 ax-index text-[10px] ${
-              isLiveNow ? 'text-[#86EFAC] font-bold' : 'text-white'
-            }`}
-          >
-            <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
-              <span
-                className={`ax-event-ping absolute inset-0 rounded-full ${
-                  isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
-                }`}
-              />
-              <span
-                className={`relative h-2 w-2 rounded-full ${
-                  isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
-                }`}
-              />
-            </span>
-            {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
-          </span>
+        {/* Pinned Mobile Top Bar (always visible, clears poster & close button) */}
+        <div className="flex md:hidden shrink-0 items-center justify-between gap-2 px-4 py-2.5 bg-[#07142C] border-b border-white/10">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {statusBadge}
+          </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -155,138 +217,82 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
           </button>
         </div>
 
-        {hasPhoto ? (
-          <div className="md:col-span-6 bg-[#07142C] flex items-center justify-center overflow-hidden pt-1 pb-4 px-4 md:p-0">
-            <img
-              src={event.imageUrl}
-              alt={event.title}
-              className="w-auto md:w-full h-auto max-h-[290px] md:max-h-[460px] aspect-square object-contain rounded-xl md:rounded-none"
-            />
-          </div>
-        ) : null}
-
+        {/* Scrollable Middle Area on Mobile, Side-by-Side 12-Col Grid on Desktop */}
         <div
-          className={`${
-            hasPhoto ? 'md:col-span-6' : ''
-          } p-5 sm:p-7 flex flex-col justify-between gap-5 overflow-y-auto`}
+          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${
+            hasPhoto ? 'md:grid md:grid-cols-12 md:overflow-hidden' : ''
+          }`}
         >
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2.5 md:pr-11">
-              <span
-                className={`hidden md:inline-flex items-center gap-2 ax-index text-[10px] ${
-                  isLiveNow ? 'text-[#86EFAC] font-bold' : 'text-white'
-                }`}
+          {hasPhoto ? (
+            <div className="md:col-span-6 bg-[#07142C] flex items-center justify-center overflow-hidden px-4 pt-3 pb-3 md:p-0">
+              <img
+                src={event.imageUrl}
+                alt={event.title}
+                className="w-auto md:w-full h-auto max-h-[210px] sm:max-h-[250px] md:max-h-[460px] aspect-square object-contain rounded-xl md:rounded-none"
+              />
+            </div>
+          ) : null}
+
+          <div
+            className={`${
+              hasPhoto ? 'md:col-span-6' : ''
+            } p-4 sm:p-6 md:p-7 flex flex-col justify-between gap-4 md:gap-5 md:overflow-y-auto`}
+          >
+            <div className="space-y-3 md:space-y-4">
+              <div className="flex flex-wrap items-center gap-2.5 md:pr-11">
+                <div className="hidden md:inline-flex">{statusBadge}</div>
+                {countdownBadge}
+              </div>
+
+              <h2
+                id="upcoming-event-popup-title"
+                className="font-poster text-[26px] sm:text-3xl md:text-[38px] uppercase leading-[1.0] text-white"
               >
-                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
-                  <span
-                    className={`ax-event-ping absolute inset-0 rounded-full ${
-                      isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
-                    }`}
-                  />
-                  <span
-                    className={`relative h-2 w-2 rounded-full ${
-                      isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
-                    }`}
-                  />
-                </span>
-                {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
-              </span>
-              {countdown ? (
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap ${
-                    countdown.kind === 'hours' || countdown.kind === 'today'
-                      ? 'bg-[#DFFA05] text-[#051635] border border-[#C6DF00]'
-                      : 'bg-[#0062FD]/25 text-white border border-[#60A5FA]/40'
-                  }`}
-                >
-                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>{countdown.label}</span>
-                </span>
+                {event.title}
+              </h2>
+
+              {event.facilitator ? (
+                <div>
+                  <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#DFFA05]/15 border border-[#DFFA05]/50 px-3 py-1 md:px-3.5 md:py-1.5 text-[11px] md:text-xs font-semibold text-white">
+                    <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                    <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
+                    <span>{event.facilitator}</span>
+                  </span>
+                </div>
+              ) : null}
+
+              <p className="text-[13px] md:text-sm text-white/85 leading-relaxed">
+                {event.summary}
+              </p>
+
+              {formattedDate || event.location ? (
+                <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-3.5 py-2.5 md:px-4 md:py-3 space-y-1.5 md:space-y-2">
+                  {formattedDate ? (
+                    <p className="flex items-center gap-2 ax-index text-[10px] text-white/90">
+                      <Calendar className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
+                      <span>{formattedDate}</span>
+                    </p>
+                  ) : null}
+                  {event.location ? (
+                    <p className="flex items-start gap-2 text-xs text-white/80 leading-relaxed">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#DFFA05]" aria-hidden="true" />
+                      <span>{event.location}</span>
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </div>
 
-            <h2
-              id="upcoming-event-popup-title"
-              className="font-poster text-3xl sm:text-[38px] uppercase leading-[1.0] text-white"
-            >
-              {event.title}
-            </h2>
-
-            {event.facilitator ? (
-              <div>
-                <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#DFFA05]/15 border border-[#DFFA05]/50 px-3.5 py-1.5 text-xs font-semibold text-white">
-                  <Mic className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
-                  <span className="text-[#DFFA05] uppercase text-[10px] tracking-[0.06em]">Facilitator:</span>
-                  <span>{event.facilitator}</span>
-                </span>
-              </div>
-            ) : null}
-
-            <p className="text-sm text-white/85 leading-relaxed">
-              {event.summary}
-            </p>
-
-            {formattedDate || event.location ? (
-              <div className="rounded-2xl bg-white/[0.05] border border-white/10 px-4 py-3 space-y-2">
-                {formattedDate ? (
-                  <p className="flex items-center gap-2 ax-index text-[10px] text-white/90">
-                    <Calendar className="w-3.5 h-3.5 shrink-0 text-[#DFFA05]" aria-hidden="true" />
-                    <span>{formattedDate}</span>
-                  </p>
-                ) : null}
-                {event.location ? (
-                  <p className="flex items-start gap-2 text-xs text-white/80 leading-relaxed">
-                    <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#DFFA05]" aria-hidden="true" />
-                    <span>{event.location}</span>
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
+            {/* Desktop inline actions */}
+            <div className="hidden md:flex flex-wrap items-center gap-3 pt-4 border-t border-white/15">
+              {actionButtons}
+            </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-4 border-t border-white/15">
-            {isLiveNow && liveTarget.type === 'external' ? (
-              <a
-                href={liveTarget.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setOpen(false)}
-                className="ax-cta-sheen inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
-              >
-                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Join Live</span>
-              </a>
-            ) : isLiveNow && liveTarget.type === 'youtube-embed' ? (
-              <button
-                type="button"
-                onClick={handleViewDetails}
-                className="ax-cta-sheen inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
-              >
-                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Join Live</span>
-              </button>
-            ) : (
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setOpen(false)}
-                className="ax-cta-sheen inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
-              >
-                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Reserve Seat</span>
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={handleViewDetails}
-              className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full border border-white/30 text-white text-xs uppercase tracking-[0.08em] font-semibold hover:bg-white hover:text-[#051635] transition-colors whitespace-nowrap"
-            >
-              <span>View Details</span>
-              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
+        {/* Pinned Mobile Action Footer (ALWAYS visible without scrolling) */}
+        <div className="flex md:hidden shrink-0 items-center gap-2.5 px-4 py-3 border-t border-white/15 bg-[#07142C]">
+          {actionButtons}
         </div>
       </div>
     </div>,
