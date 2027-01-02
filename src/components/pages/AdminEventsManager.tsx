@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Images,
   Mic,
   Pencil,
   Plus,
@@ -12,13 +13,16 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { STATIC_EVENTS } from '../../data/siteContent';
 import {
   EVENT_CATEGORY_LABELS,
+  buildYouTubeThumbUrl,
   extractYouTubeId,
   formatEventDate,
+  getEventPhotos,
   isSafeHttpsUrl,
   isSafeMediaUrl,
-  parseGalleryUrls,
+  mergeEventsPreferringLive,
   type EventCategory,
   type EventItem,
   type EventStatus,
@@ -43,7 +47,7 @@ const EMPTY_FORM = {
   facilitator: '',
   summary: '',
   imageUrl: '',
-  galleryText: '',
+  galleryUrls: [] as string[],
   videoUrl: '',
   isLive: false,
   liveUrl: '',
@@ -54,7 +58,9 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingStaticSource, setEditingStaticSource] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -74,7 +80,9 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
 
   const resetForm = () => {
     setForm(EMPTY_FORM);
+    setNewGalleryUrl('');
     setEditingId(null);
+    setEditingStaticSource(false);
     setShowForm(false);
     setErrorMsg('');
   };
@@ -82,7 +90,10 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
   const openEdit = (item: EventItem) => {
     setErrorMsg('');
     setStatusMsg('');
-    setEditingId(item.id);
+    setNewGalleryUrl('');
+    const isStatic = item.source === 'static';
+    setEditingId(isStatic ? null : item.id);
+    setEditingStaticSource(isStatic);
     setForm({
       title: item.title,
       category: item.category,
@@ -92,7 +103,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       facilitator: item.facilitator ?? '',
       summary: item.summary,
       imageUrl: item.imageUrl,
-      galleryText: (item.galleryUrls ?? []).join('\n'),
+      galleryUrls: [...(item.galleryUrls ?? [])].filter((u) => isSafeMediaUrl(u)).slice(0, 6),
       videoUrl: item.videoUrl,
       isLive: Boolean(item.isLive),
       liveUrl: item.liveUrl ?? '',
@@ -100,6 +111,33 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     });
     setShowForm(true);
     window.scrollTo({ top: 180, behavior: 'smooth' });
+  };
+
+  const handleAddGalleryPhoto = () => {
+    const candidate = newGalleryUrl.trim();
+    if (!candidate) return;
+    if (!isSafeMediaUrl(candidate)) {
+      setErrorMsg('Gallery photo URL must start with https:// or /assets/.');
+      return;
+    }
+    if (form.galleryUrls.length >= 6) {
+      setErrorMsg('Maximum 6 extra gallery photos allowed per event.');
+      return;
+    }
+    if (form.galleryUrls.includes(candidate)) {
+      setErrorMsg('This photo is already added to this event.');
+      return;
+    }
+    setErrorMsg('');
+    setForm((prev) => ({ ...prev, galleryUrls: [...prev.galleryUrls, candidate] }));
+    setNewGalleryUrl('');
+  };
+
+  const handleRemoveGalleryPhoto = (urlToRemove: string) => {
+    setForm((prev) => ({
+      ...prev,
+      galleryUrls: prev.galleryUrls.filter((url) => url !== urlToRemove),
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,7 +151,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     const videoUrl = form.videoUrl.trim();
     const liveUrl = form.liveUrl.trim();
     const registrationUrl = form.registrationUrl.trim();
-    const galleryUrls = parseGalleryUrls(form.galleryText);
+    const galleryUrls = form.galleryUrls.filter((u) => isSafeMediaUrl(u)).slice(0, 6);
 
     if (title.length < 3 || title.length > 120) {
       setErrorMsg('Please enter a title (3 to 120 characters).');
@@ -263,7 +301,9 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     }
   };
 
+  const mergedEvents = mergeEventsPreferringLive(events, STATIC_EVENTS);
   const youtubePreviewId = extractYouTubeId(form.videoUrl);
+  const youtubePreviewThumb = buildYouTubeThumbUrl(form.videoUrl);
   const inputClass =
     'w-full rounded-xl border border-[#CED6E4] bg-[#F8F9FC] px-4 py-3 text-sm text-[#051635] focus:bg-white focus:border-[#0037B1] focus:outline-none';
 
@@ -272,7 +312,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#D5DBE7] pb-5">
         <div className="space-y-1">
           <h2 className="font-poster text-2xl sm:text-3xl uppercase text-[#051635]">
-            Events, Photos &amp; Videos ({events.length})
+            Events, Photos &amp; Videos ({mergedEvents.length})
           </h2>
           <p className="text-xs text-[#4D5A73] max-w-2xl">
             Manage workshops, programs, and YouTube highlights straight from your phone or laptop — changes appear live on <strong>/events/</strong> without redeploying.
@@ -342,7 +382,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
         >
           <div className="flex items-center justify-between gap-4 border-b border-[#ECEFF5] pb-4">
             <h3 className="font-poster text-2xl uppercase text-[#051635]">
-              {editingId ? 'Edit Event' : 'Add New Event / Video'}
+              {editingId || editingStaticSource ? 'Edit Event & Media' : 'Add New Event / Video'}
             </h3>
             <button
               type="button"
@@ -449,66 +489,169 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
             />
           </label>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="block space-y-1.5">
-              <span className="ax-index text-[10px] text-[#4D5A73]">Cover Photo URL (Optional)</span>
-              <input
-                type="url"
-                maxLength={500}
-                value={form.imageUrl}
-                onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
-                placeholder="https://... or /assets/webp/..."
-                className={inputClass}
-              />
-            </label>
+          <div className="rounded-2xl border border-[#D4DCEB] bg-[#F8F9FC] p-4 sm:p-5 space-y-5">
+            <div className="space-y-0.5">
+              <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#0037B1]">
+                <Images className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Event Photos &amp; Video (Saved Inside This Event)</span>
+              </span>
+              <p className="text-xs text-[#4D5A73]">
+                Add or remove photos and the recap video right here — each item stays inside this exact event.
+              </p>
+            </div>
 
-            <label className="block space-y-1.5">
-              <span className="ax-index text-[10px] text-[#4D5A73]">YouTube Video URL (Optional)</span>
-              <input
-                type="url"
-                maxLength={500}
-                value={form.videoUrl}
-                onChange={(e) => setForm((prev) => ({ ...prev, videoUrl: e.target.value }))}
-                placeholder="https://youtu.be/... or youtube.com/watch?v=..."
-                className={inputClass}
-              />
-              {form.videoUrl && youtubePreviewId ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#065F46]">
-                  <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                  Valid YouTube video detected
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* Cover Photo with live preview + 1-tap Remove */}
+              <div className="space-y-2.5">
+                <span className="block ax-index text-[10px] text-[#4D5A73]">Cover Photo URL (Optional)</span>
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={form.imageUrl}
+                  onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+                  placeholder="https://... or /assets/webp/..."
+                  className={inputClass}
+                />
+                {form.imageUrl && isSafeMediaUrl(form.imageUrl) ? (
+                  <div className="flex items-center gap-3 rounded-xl bg-white border border-[#DCE1EC] p-2">
+                    <img
+                      src={form.imageUrl}
+                      alt="Cover preview"
+                      className="w-16 h-16 rounded-lg object-cover shrink-0 bg-[#F1F3F8]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[#051635]">Cover Photo Attached</p>
+                      <p className="text-[11px] text-[#5A667E] truncate">{form.imageUrl}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, imageUrl: '' }))}
+                      aria-label="Remove cover photo"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-[10px] uppercase tracking-[0.06em] font-bold hover:bg-[#DC2626] hover:text-white transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* YouTube Video with live thumbnail + 1-tap Remove */}
+              <div className="space-y-2.5">
+                <span className="block ax-index text-[10px] text-[#4D5A73]">YouTube Video URL (Optional)</span>
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={form.videoUrl}
+                  onChange={(e) => setForm((prev) => ({ ...prev, videoUrl: e.target.value }))}
+                  placeholder="https://youtu.be/... or youtube.com/watch?v=..."
+                  className={inputClass}
+                />
+                {form.videoUrl && youtubePreviewId && youtubePreviewThumb ? (
+                  <div className="flex items-center gap-3 rounded-xl bg-white border border-[#DCE1EC] p-2">
+                    <img
+                      src={youtubePreviewThumb}
+                      alt="YouTube video preview"
+                      className="w-20 h-14 rounded-lg object-cover shrink-0 bg-[#071022]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#065F46]">
+                        <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Video Attached</span>
+                      </p>
+                      <p className="text-[11px] text-[#5A667E] truncate">{form.videoUrl}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, videoUrl: '' }))}
+                      aria-label="Remove video"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-[10px] uppercase tracking-[0.06em] font-bold hover:bg-[#DC2626] hover:text-white transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Individual Gallery Photos with per-photo Delete button */}
+            <div className="space-y-3 pt-2 border-t border-[#E2E7F0]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="ax-index text-[10px] text-[#4D5A73]">
+                  Event Gallery Photos ({form.galleryUrls.length}/6)
                 </span>
+                <span className="text-[11px] text-[#5A667E]">
+                  Best format: WebP (Cloudinary f_auto,q_auto or /assets/webp/...)
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={newGalleryUrl}
+                  onChange={(e) => setNewGalleryUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddGalleryPhoto();
+                    }
+                  }}
+                  placeholder="Paste https://... or /assets/webp/... photo URL"
+                  className={`${inputClass} flex-1`}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddGalleryPhoto}
+                  disabled={form.galleryUrls.length >= 6}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-[#0037B1] text-white text-xs uppercase tracking-[0.07em] font-bold hover:bg-[#051635] disabled:opacity-50 transition-colors shrink-0"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Add Photo</span>
+                </button>
+              </div>
+
+              {form.galleryUrls.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                  {form.galleryUrls.map((photoUrl, idx) => (
+                    <div
+                      key={`${photoUrl}-${idx}`}
+                      className="relative group rounded-xl overflow-hidden bg-white border border-[#D4DCEB] aspect-square"
+                    >
+                      <img
+                        src={photoUrl}
+                        alt={`Event gallery photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveGalleryPhoto(photoUrl)}
+                        aria-label={`Delete gallery photo ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-[#DC2626] text-white flex items-center justify-center shadow-md hover:bg-[#991B1B] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               ) : null}
-            </label>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="block space-y-1.5">
-              <span className="ax-index text-[10px] text-[#4D5A73]">
-                Extra Gallery Photos (One https:// URL per line, max 6)
-              </span>
-              <textarea
-                rows={3}
-                value={form.galleryText}
-                onChange={(e) => setForm((prev) => ({ ...prev, galleryText: e.target.value }))}
-                placeholder={'https://.../photo-1.webp\nhttps://.../photo-2.webp'}
-                className={`${inputClass} resize-y`}
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="ax-index text-[10px] text-[#4D5A73]">
-                Registration Link (Optional — WhatsApp is added automatically)
-              </span>
-              <input
-                type="url"
-                maxLength={500}
-                value={form.registrationUrl}
-                onChange={(e) => setForm((prev) => ({ ...prev, registrationUrl: e.target.value }))}
-                placeholder="https://forms.gle/..."
-                className={inputClass}
-              />
-            </label>
-          </div>
+          <label className="block space-y-1.5">
+            <span className="ax-index text-[10px] text-[#4D5A73]">
+              Registration Link (Optional — WhatsApp is added automatically)
+            </span>
+            <input
+              type="url"
+              maxLength={500}
+              value={form.registrationUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, registrationUrl: e.target.value }))}
+              placeholder="https://forms.gle/..."
+              className={inputClass}
+            />
+          </label>
 
           <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -577,16 +720,19 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
         </form>
       ) : null}
 
-      {events.length === 0 ? (
+      {mergedEvents.length === 0 ? (
         <div className="rounded-2xl bg-white border border-[#DCE1EC] p-8 text-sm text-[#5A667E]">
           No events added yet. Tap <strong>Add Event / Video</strong> above anytime — even from your phone.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {events.map((item) => {
+          {mergedEvents.map((item) => {
+            const isStatic = item.source === 'static';
             const isUpcoming = item.status === 'upcoming';
             const isHidden = item.status === 'hidden';
             const dateLabel = formatEventDate(item.eventDate);
+            const photoCount = getEventPhotos(item).length;
+            const hasVideo = Boolean(extractYouTubeId(item.videoUrl));
 
             return (
               <article
@@ -642,6 +788,35 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                     </div>
                   ) : null}
                   <p className="text-sm leading-relaxed opacity-85 line-clamp-3">{item.summary}</p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full ax-index text-[10px] ${
+                        isUpcoming ? 'bg-white/10 text-white/85' : 'bg-[#EEF2FA] text-[#31405C]'
+                      }`}
+                    >
+                      <Images className="w-3 h-3" aria-hidden="true" />
+                      <span>{photoCount} {photoCount === 1 ? 'Photo' : 'Photos'}</span>
+                    </span>
+                    {hasVideo ? (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full ax-index text-[10px] ${
+                          isUpcoming ? 'bg-[#DFFA05]/20 text-[#DFFA05]' : 'bg-[#ECFDF5] text-[#065F46]'
+                        }`}
+                      >
+                        <Video className="w-3 h-3" aria-hidden="true" />
+                        <span>Video Attached</span>
+                      </span>
+                    ) : null}
+                    {isStatic ? (
+                      <span
+                        className={`px-2.5 py-1 rounded-full ax-index text-[10px] ${
+                          isUpcoming ? 'bg-white/10 text-white/70' : 'bg-[#F1F3F8] text-[#5A667E]'
+                        }`}
+                      >
+                        Built-in
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div
@@ -660,77 +835,81 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                     }`}
                   >
                     <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Edit</span>
+                    <span>{isStatic ? 'Manage Photos / Video' : 'Edit / Media'}</span>
                   </button>
 
-                  {isHidden ? (
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleQuickStatus(item, 'upcoming')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#051635]/25 text-[#051635] text-xs uppercase tracking-[0.07em] font-semibold hover:bg-white"
-                    >
-                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Publish</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleQuickStatus(item, 'hidden')}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs uppercase tracking-[0.07em] font-semibold ${
-                        isUpcoming
-                          ? 'border-white/30 text-white hover:bg-white hover:text-[#051635]'
-                          : 'border-[#051635]/20 text-[#051635] hover:bg-[#F1F3F8]'
-                      }`}
-                    >
-                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Hide</span>
-                    </button>
-                  )}
+                  {!isStatic ? (
+                    <>
+                      {isHidden ? (
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleQuickStatus(item, 'upcoming')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#051635]/25 text-[#051635] text-xs uppercase tracking-[0.07em] font-semibold hover:bg-white"
+                        >
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Publish</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleQuickStatus(item, 'hidden')}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs uppercase tracking-[0.07em] font-semibold ${
+                            isUpcoming
+                              ? 'border-white/30 text-white hover:bg-white hover:text-[#051635]'
+                              : 'border-[#051635]/20 text-[#051635] hover:bg-[#F1F3F8]'
+                          }`}
+                        >
+                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Hide</span>
+                        </button>
+                      )}
 
-                  {isUpcoming ? (
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleQuickStatus(item, 'past')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/30 text-white text-xs uppercase tracking-[0.07em] font-semibold hover:bg-white hover:text-[#051635]"
-                    >
-                      Mark Past
-                    </button>
+                      {isUpcoming ? (
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleQuickStatus(item, 'past')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/30 text-white text-xs uppercase tracking-[0.07em] font-semibold hover:bg-white hover:text-[#051635]"
+                        >
+                          Mark Past
+                        </button>
+                      ) : null}
+
+                      {isSafeHttpsUrl(item.liveUrl ?? '') || extractYouTubeId(item.videoUrl) ? (
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void handleToggleLive(item)}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs uppercase tracking-[0.07em] font-bold transition-colors ${
+                            item.isLive
+                              ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C]'
+                              : isUpcoming
+                                ? 'border border-[#FCA5A5]/60 text-[#FECACA] hover:bg-[#DC2626] hover:text-white'
+                                : 'border border-[#FCA5A5] text-[#DC2626] hover:bg-[#DC2626] hover:text-white'
+                          }`}
+                        >
+                          <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{item.isLive ? 'End Live' : 'Go Live'}</span>
+                        </button>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleDelete(item.id)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs uppercase tracking-[0.07em] font-semibold ${
+                          isUpcoming
+                            ? 'border-[#FCA5A5]/50 text-[#FECACA] hover:bg-[#991B1B] hover:text-white'
+                            : 'border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2]'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Delete</span>
+                      </button>
+                    </>
                   ) : null}
-
-                  {isSafeHttpsUrl(item.liveUrl ?? '') || extractYouTubeId(item.videoUrl) ? (
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleToggleLive(item)}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs uppercase tracking-[0.07em] font-bold transition-colors ${
-                        item.isLive
-                          ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C]'
-                          : isUpcoming
-                            ? 'border border-[#FCA5A5]/60 text-[#FECACA] hover:bg-[#DC2626] hover:text-white'
-                            : 'border border-[#FCA5A5] text-[#DC2626] hover:bg-[#DC2626] hover:text-white'
-                      }`}
-                    >
-                      <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{item.isLive ? 'End Live' : 'Go Live'}</span>
-                    </button>
-                  ) : null}
-
-                  <button
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void handleDelete(item.id)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs uppercase tracking-[0.07em] font-semibold ${
-                      isUpcoming
-                        ? 'border-[#FCA5A5]/50 text-[#FECACA] hover:bg-[#991B1B] hover:text-white'
-                        : 'border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2]'
-                    }`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Delete</span>
-                  </button>
                 </div>
               </article>
             );

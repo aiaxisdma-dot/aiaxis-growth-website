@@ -400,3 +400,21 @@ export function getEventPhotos(item: EventItem): string[] {
     .filter((u) => isSafeMediaUrl(u));
   return Array.from(new Set(all));
 }
+
+function getEventMergeKey(item: EventItem): string {
+  const titleKey = item.title.trim().toLowerCase().replace(/\s+/g, ' ');
+  const dateKey = item.eventDate.trim();
+  return `${titleKey}|${dateKey}`;
+}
+
+export function mergeEventsPreferringLive(
+  liveEvents: EventItem[],
+  staticEvents: EventItem[]
+): EventItem[] {
+  const liveIds = new Set(liveEvents.map((item) => item.id));
+  const liveKeys = new Set(liveEvents.map((item) => getEventMergeKey(item)));
+  const remainingStatic = staticEvents
+    .filter((item) => !liveIds.has(item.id) && !liveKeys.has(getEventMergeKey(item)))
+    .map((item) => ({ ...item, source: 'static' as const }));
+  return [...liveEvents, ...remainingStatic];
+}

@@ -21,6 +21,7 @@ import {
 import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   getActiveUpcomingEvents,
+  mergeEventsPreferringLive,
   type EventItem,
 } from '../../lib/events';
 import {
@@ -102,7 +103,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
   }, []);
 
   const activeUpcomingEvents = getActiveUpcomingEvents(
-    [...publicEvents, ...STATIC_EVENTS],
+    mergeEventsPreferringLive(publicEvents, STATIC_EVENTS),
     undefined,
     new Date(nowMs)
   );

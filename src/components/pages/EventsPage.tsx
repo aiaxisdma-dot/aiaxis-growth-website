@@ -28,6 +28,7 @@ import {
   getEventPhotos,
   getEventScheduleState,
   isEventCurrentlyLive,
+  mergeEventsPreferringLive,
   sortEventsForPublic,
   type EventItem,
   type EventsTab,
@@ -98,8 +99,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
   const nowDate = useMemo(() => new Date(nowMs), [nowMs]);
 
   const allEvents = useMemo(() => {
-    const staticNormalized = STATIC_EVENTS.map((item) => ({ ...item, source: 'static' as const }));
-    return sortEventsForPublic([...liveEvents, ...staticNormalized], nowDate);
+    return sortEventsForPublic(mergeEventsPreferringLive(liveEvents, STATIC_EVENTS), nowDate);
   }, [liveEvents, nowDate]);
 
   const filteredEvents = useMemo(
@@ -499,25 +499,34 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                           </div>
                         ) : null}
 
-                        {/* Extra Thumbnail Strip for Photo Albums */}
-                        {photos.length > 1 ? (
-                          <div className="grid grid-cols-5 gap-2 pt-2">
-                            {photos.slice(0, 5).map((photoUrl, idx) => (
-                              <button
-                                key={`${event.id}-thumb-${idx}`}
-                                type="button"
-                                onClick={() => setLightbox({ title: event.title, photos, index: idx })}
-                                className="aspect-square rounded-lg overflow-hidden border border-black/10 hover:opacity-85 transition-opacity"
-                                aria-label={`View photo ${idx + 1} of ${event.title}`}
-                              >
-                                <img
-                                  src={photoUrl}
-                                  alt={`${event.title} photo ${idx + 1}`}
-                                  loading="lazy"
-                                  className="w-full h-full object-cover"
-                                />
-                              </button>
-                            ))}
+                        {/* Photo Strip for Event Albums (also shown when event has both a video and photos) */}
+                        {(videoId && embedUrl ? photos.length > 0 : photos.length > 1) ? (
+                          <div className="space-y-2 pt-2">
+                            <p
+                              className={`ax-index text-[10px] ${
+                                isUpcoming ? 'text-white/65' : 'text-[#5A667E]'
+                              }`}
+                            >
+                              Event Photos ({photos.length})
+                            </p>
+                            <div className="grid grid-cols-5 gap-2">
+                              {photos.slice(0, 6).map((photoUrl, idx) => (
+                                <button
+                                  key={`${event.id}-thumb-${idx}`}
+                                  type="button"
+                                  onClick={() => setLightbox({ title: event.title, photos, index: idx })}
+                                  className="aspect-square rounded-lg overflow-hidden border border-black/10 hover:opacity-85 transition-opacity"
+                                  aria-label={`View photo ${idx + 1} of ${event.title}`}
+                                >
+                                  <img
+                                    src={photoUrl}
+                                    alt={`${event.title} photo ${idx + 1}`}
+                                    loading="lazy"
+                                    className="w-full h-full object-cover"
+                                  />
+                                </button>
+                              ))}
+                            </div>
                           </div>
                         ) : null}
                       </div>

@@ -31,6 +31,7 @@ import {
   isEventDatePast,
   isSafeHttpsUrl,
   isSafeMediaUrl,
+  mergeEventsPreferringLive,
   parseGalleryUrls,
   type EventItem,
 } from './events';
@@ -356,5 +357,32 @@ test('event filtering, date formatting, and spotlight expiry work deterministica
     getEventCountdown('2026-12-30', '11:00 AM', new Date(2027, 0, 1, 9, 0)),
     null
   );
+
+  const staticWs: EventItem = {
+    id: 'static-ws-1',
+    title: 'Turn the Words You Speak Into Money',
+    category: 'workshop',
+    status: 'upcoming',
+    eventDate: '2027-01-02',
+    location: '11:00 AM – 4:00 PM · HQ',
+    summary: 'Original static event.',
+    imageUrl: '/assets/webp/event_turn_words_money.webp',
+    galleryUrls: [],
+    videoUrl: '',
+    registrationUrl: '',
+    source: 'static',
+  };
+  const liveOverride: EventItem = {
+    ...staticWs,
+    id: 'firestore-doc-99',
+    summary: 'Updated live with recap video and photos.',
+    videoUrl: 'https://youtu.be/dQw4w9WgXcQ',
+    galleryUrls: ['/assets/webp/event_turn_words_money.webp'],
+    source: 'live',
+  };
+  const merged = mergeEventsPreferringLive([liveOverride], [staticWs]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]?.id, 'firestore-doc-99');
+  assert.equal(merged[0]?.videoUrl, 'https://youtu.be/dQw4w9WgXcQ');
 });
 
