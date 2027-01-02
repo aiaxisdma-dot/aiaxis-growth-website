@@ -19,6 +19,7 @@ import {
   type PublishedReviewRecord,
 } from '../../lib/firebase';
 import { SectionKicker } from '../ui/Primitives';
+import { ReviewerAvatar } from '../ui/ReviewerAvatar';
 import { AdminEventsManager } from './AdminEventsManager';
 
 interface AdminReviewsPageProps {
@@ -328,9 +329,17 @@ export function AdminReviewsPage({ onNavigate, initialTab = 'reviews' }: AdminRe
                         <p className="text-sm text-[#1E293B] leading-relaxed">
                           “{review.quote}”
                         </p>
-                        <p className="font-poster text-xl uppercase text-[#051635]">
-                          {review.name}
-                        </p>
+                        <div className="flex items-center gap-3 pt-1">
+                          <ReviewerAvatar
+                            name={review.name}
+                            src={review.avatarUrl}
+                            tone="light"
+                            sizeClass="w-11 h-11"
+                          />
+                          <p className="font-poster text-xl uppercase text-[#051635] truncate">
+                            {review.name}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#ECEFF5]">
@@ -393,9 +402,17 @@ export function AdminReviewsPage({ onNavigate, initialTab = 'reviews' }: AdminRe
                         <p className="text-sm text-white/90 leading-relaxed">
                           “{review.quote}”
                         </p>
-                        <p className="font-poster text-xl uppercase text-white">
-                          {review.name}
-                        </p>
+                        <div className="flex items-center gap-3 pt-1">
+                          <ReviewerAvatar
+                            name={review.name}
+                            src={review.avatarUrl}
+                            tone="navy"
+                            sizeClass="w-11 h-11"
+                          />
+                          <p className="font-poster text-xl uppercase text-white truncate">
+                            {review.name}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-white/15">

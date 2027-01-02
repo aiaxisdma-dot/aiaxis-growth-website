@@ -34,7 +34,12 @@ import {
   type EventMediaRole,
   type EventStatus,
 } from './events';
-import { MAX_WEBP_DATA_URL_LENGTH, isSafeWebpDataUrl } from './imageUpload';
+import {
+  MAX_AVATAR_DATA_URL_LENGTH,
+  MAX_WEBP_DATA_URL_LENGTH,
+  isSafeAvatarWebpDataUrl,
+  isSafeWebpDataUrl,
+} from './imageUpload';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -139,6 +144,7 @@ export interface PublishedReviewRecord {
   name: string;
   service: string;
   quote: string;
+  avatarUrl?: string;
   status: ReviewStatus;
   createdAt: Timestamp | null;
 }
@@ -147,17 +153,20 @@ export interface NewReviewInput {
   name: string;
   service?: string;
   quote: string;
+  avatarDataUrl?: string;
 }
 
 export const REVIEWS_COLLECTION = 'reviews';
 
 function mapReviewDoc(id: string, raw: Record<string, unknown>): PublishedReviewRecord {
   const rawStatus = raw.status;
+  const rawAvatar = typeof raw.avatarDataUrl === 'string' ? raw.avatarDataUrl : '';
   return {
     id,
     name: typeof raw.name === 'string' ? raw.name : 'Client',
     service: typeof raw.serviceName === 'string' ? raw.serviceName : '',
     quote: typeof raw.quote === 'string' ? raw.quote : '',
+    avatarUrl: rawAvatar && isSafeAvatarWebpDataUrl(rawAvatar) ? rawAvatar : undefined,
     status: rawStatus === 'approved' ? 'approved' : 'pending',
     createdAt: (raw.createdAt as Timestamp | undefined) ?? null,
   };
@@ -233,6 +242,7 @@ export async function publishReview(input: NewReviewInput): Promise<string> {
   const name = input.name.trim();
   const quote = input.quote.trim();
   const serviceName = (input.service ?? '').trim();
+  const avatarDataUrl = (input.avatarDataUrl ?? '').trim();
 
   if (name.length < 2 || name.length > 60) {
     throw new Error('Please enter your name (2 to 60 characters).');
@@ -243,11 +253,15 @@ export async function publishReview(input: NewReviewInput): Promise<string> {
   if (serviceName.length > 80) {
     throw new Error('Selected service label is too long.');
   }
+  if (avatarDataUrl && (!isSafeAvatarWebpDataUrl(avatarDataUrl) || avatarDataUrl.length > MAX_AVATAR_DATA_URL_LENGTH)) {
+    throw new Error('Profile photo must be a valid compressed WebP image.');
+  }
 
   const payload: {
     name: string;
     quote: string;
     serviceName?: string;
+    avatarDataUrl?: string;
     status: 'pending';
     createdAt: ReturnType<typeof serverTimestamp>;
   } = {
@@ -259,6 +273,9 @@ export async function publishReview(input: NewReviewInput): Promise<string> {
 
   if (serviceName) {
     payload.serviceName = serviceName;
+  }
+  if (avatarDataUrl) {
+    payload.avatarDataUrl = avatarDataUrl;
   }
 
   try {

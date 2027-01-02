@@ -11,6 +11,7 @@ import {
   type EnquiryFormErrors,
 } from '../../lib/contact';
 import { SectionKicker } from '../ui/Primitives';
+import { SocialLinks } from '../ui/SocialLinks';
 
 interface ContactPageProps {
   initialService?: string;
@@ -133,6 +134,11 @@ export function ContactPage({ initialService = '' }: ContactPageProps) {
               <span>aiaxisdma.com</span>
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </a>
+
+            <div className="pt-4 px-2 space-y-2.5 border-t border-white/15">
+              <span className="block ax-index text-[10px] text-white/65">Follow AiAxis</span>
+              <SocialLinks variant="cobalt" />
+            </div>
           </div>
         </div>
 

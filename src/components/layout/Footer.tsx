@@ -3,6 +3,7 @@ import { CORE_SERVICES, MAIN_NAV, SITE_INFO } from '../../data/siteContent';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import { buildServicePath } from '../../lib/routing';
 import { BrandMark } from '../ui/Primitives';
+import { SocialLinks } from '../ui/SocialLinks';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
@@ -92,6 +93,10 @@ export function Footer({ onNavigate }: FooterProps) {
                 </a>
               </li>
             </ul>
+            <div className="pt-4 space-y-2.5">
+              <span className="block ax-index text-[10px] text-white/45">Follow</span>
+              <SocialLinks variant="footer" />
+            </div>
           </div>
         </div>
 

@@ -32,9 +32,15 @@ service cloud.firestore {
         && (value == '' || value.matches('^https://.+') || value.matches('^/assets/.+'));
     }
 
+    function isSafeOptionalAvatarWebp(value) {
+      return value is string
+        && value.size() <= 32000
+        && (value == '' || (value.size() >= 30 && value[0:23] == 'data:image/webp;base64,'));
+    }
+
     function isValidReviewCreate(data) {
       return data.keys().hasAll(['name', 'quote', 'status', 'createdAt'])
-        && data.keys().hasOnly(['name', 'serviceName', 'quote', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'serviceName', 'quote', 'avatarDataUrl', 'status', 'createdAt'])
         && data.name is string
         && data.name.size() >= 2
         && data.name.size() <= 60
@@ -42,6 +48,7 @@ service cloud.firestore {
         && data.quote is string
         && data.quote.size() >= 10
         && data.quote.size() <= 500
+        && (!('avatarDataUrl' in data) || isSafeOptionalAvatarWebp(data.avatarDataUrl))
         && data.status == 'pending'
         && data.createdAt is timestamp
         && data.createdAt == request.time;
@@ -49,7 +56,7 @@ service cloud.firestore {
 
     function isValidReviewUpdate(data) {
       return data.keys().hasAll(['name', 'quote', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'serviceName', 'quote', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'serviceName', 'quote', 'avatarDataUrl', 'status', 'createdAt', 'updatedAt'])
         && data.name is string
         && data.name.size() >= 2
         && data.name.size() <= 60
@@ -57,6 +64,7 @@ service cloud.firestore {
         && data.quote is string
         && data.quote.size() >= 10
         && data.quote.size() <= 500
+        && (!('avatarDataUrl' in data) || isSafeOptionalAvatarWebp(data.avatarDataUrl))
         && data.status in ['pending', 'approved']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp

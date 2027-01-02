@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   MessageSquarePlus,
   Send,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -34,6 +36,8 @@ import {
   testConnection,
   type PublishedReviewRecord,
 } from '../../lib/firebase';
+import { convertAvatarFileToWebp, formatFileSize } from '../../lib/imageUpload';
+import { buildDisplayedReviews } from '../../lib/reviews';
 import { buildServicePath } from '../../lib/routing';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import {
@@ -42,6 +46,8 @@ import {
   SafeImage,
   SectionKicker,
 } from '../ui/Primitives';
+import { ReviewerAvatar } from '../ui/ReviewerAvatar';
+import { ReviewsCarousel } from '../ui/ReviewsCarousel';
 import { FounderPortraitFrame, HeroGrowthOrbit, RuledGrowthStack } from '../ui/ServiceVisuals';
 import { UpcomingEventPopup } from '../ui/UpcomingEventPopup';
 import { UpcomingEventSpotlight } from '../ui/UpcomingEventSpotlight';
@@ -67,15 +73,17 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const [reviewName, setReviewName] = useState<string>('');
   const [reviewService, setReviewService] = useState<string>('');
   const [reviewText, setReviewText] = useState<string>('');
+  const [reviewAvatarUrl, setReviewAvatarUrl] = useState<string>('');
+  const [reviewAvatarInfo, setReviewAvatarInfo] = useState<string>('');
+  const [reviewAvatarBusy, setReviewAvatarBusy] = useState<boolean>(false);
   const [liveReviews, setLiveReviews] = useState<PublishedReviewRecord[]>([]);
   const [reviewSubmitting, setReviewSubmitting] = useState<boolean>(false);
   const [reviewError, setReviewError] = useState<string>('');
   const [reviewSuccess, setReviewSuccess] = useState<boolean>(false);
-  const [activeReviewSlide, setActiveReviewSlide] = useState<number>(0);
   const [publicEvents, setPublicEvents] = useState<EventItem[]>([]);
   const [eventMediaMap, setEventMediaMap] = useState<Record<string, EventMediaItem[]>>({});
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const reviewsTrackRef = useRef<HTMLDivElement | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -87,10 +95,6 @@ export function HomePage({ onNavigate }: HomePageProps) {
     const unsubscribe = subscribeToReviews(
       (items) => {
         setLiveReviews(items);
-        setActiveReviewSlide(0);
-        requestAnimationFrame(() => {
-          reviewsTrackRef.current?.scrollTo({ left: 0, behavior: 'auto' });
-        });
       },
       () => {
         setReviewError('Live reviews could not load right now.');
@@ -148,55 +152,35 @@ export function HomePage({ onNavigate }: HomePageProps) {
   );
   const upcomingSpotlight = activeUpcomingEvents[0] ?? null;
 
-  const displayedReviews: ClientReviewSlot[] = (() => {
-    const tones: Array<'light' | 'navy' | 'royal'> = ['light', 'navy', 'royal'];
-    const liveCards: ClientReviewSlot[] = liveReviews.map((item) => ({
-      id: item.id,
-      tag: 'Client Review',
-      service: item.service || 'AiAxis Client',
-      quote: item.quote,
-      roleLabel: item.name,
-      tone: 'light',
-      isUserSubmitted: true,
-    }));
+  const displayedReviews: ClientReviewSlot[] = buildDisplayedReviews(liveReviews, CLIENT_REVIEWS);
 
-    const combined = [...liveCards, ...CLIENT_REVIEWS];
-    return combined.map((card, idx) => ({
-      ...card,
-      tone: tones[idx % tones.length],
-    }));
-  })();
-
-  const scrollReviewsToIndex = (nextIdx: number) => {
-    const total = displayedReviews.length;
-    if (total === 0) return;
-    const wrapped = ((nextIdx % total) + total) % total;
-    setActiveReviewSlide(wrapped);
-
-    const track = reviewsTrackRef.current;
-    if (!track) return;
-    const targetCard = track.children.item(wrapped) as HTMLElement | null;
-    if (targetCard) {
-      track.scrollTo({ left: targetCard.offsetLeft, behavior: 'smooth' });
+  const handleReviewAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setReviewError('');
+    setReviewAvatarBusy(true);
+    try {
+      const converted = await convertAvatarFileToWebp(file);
+      setReviewAvatarUrl(converted.dataUrl);
+      setReviewAvatarInfo(
+        `${converted.width}×${converted.height} WebP · ${formatFileSize(converted.compressedBytes)}`
+      );
+    } catch (err) {
+      setReviewError(
+        err instanceof Error ? err.message : 'Could not process the selected photo.'
+      );
+    } finally {
+      setReviewAvatarBusy(false);
     }
   };
 
-  const handleReviewsScroll = () => {
-    const track = reviewsTrackRef.current;
-    if (!track || track.children.length === 0) return;
-    const scrollLeft = track.scrollLeft;
-    let closestIdx = 0;
-    let closestDist = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < track.children.length; i += 1) {
-      const child = track.children.item(i) as HTMLElement | null;
-      if (!child) continue;
-      const dist = Math.abs(child.offsetLeft - scrollLeft);
-      if (dist < closestDist) {
-        closestDist = dist;
-        closestIdx = i;
-      }
+  const clearReviewAvatar = () => {
+    setReviewAvatarUrl('');
+    setReviewAvatarInfo('');
+    if (avatarInputRef.current) {
+      avatarInputRef.current.value = '';
     }
-    setActiveReviewSlide(closestIdx);
   };
 
   const handlePublishReview = async (e: React.FormEvent) => {
@@ -225,13 +209,13 @@ export function HomePage({ onNavigate }: HomePageProps) {
         name: trimmedName,
         service: reviewService || undefined,
         quote: trimmedQuote,
+        avatarDataUrl: reviewAvatarUrl || undefined,
       });
       setReviewName('');
       setReviewService('');
       setReviewText('');
+      clearReviewAvatar();
       setReviewSuccess(true);
-      setActiveReviewSlide(0);
-      reviewsTrackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
     } catch (err) {
       setReviewError(
         err instanceof Error && !err.message.startsWith('{')
@@ -784,6 +768,60 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   </label>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-4 mb-5 p-4 rounded-2xl bg-[#F8F9FC] border border-[#E2E7F1]">
+                  <ReviewerAvatar
+                    name={reviewName || 'Your Name'}
+                    src={reviewAvatarUrl || undefined}
+                    tone="light"
+                    sizeClass="w-14 h-14"
+                  />
+                  <div className="flex-1 min-w-[200px] space-y-1.5">
+                    <p className="ax-index text-[10px] text-[#4D5A73]">
+                      Profile Photo (Optional · Auto-WebP)
+                    </p>
+                    <p className="text-[11px] text-[#5A667E]">
+                      {reviewAvatarUrl
+                        ? `Ready (${reviewAvatarInfo}).`
+                        : 'Upload a photo from PC or phone — or leave blank for your initial avatar.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      onChange={handleReviewAvatarChange}
+                      className="sr-only"
+                      id="review-avatar-input"
+                    />
+                    <label
+                      htmlFor="review-avatar-input"
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#051635]/20 bg-white text-[#051635] text-[11px] uppercase tracking-[0.07em] font-semibold hover:bg-[#051635] hover:text-white transition-colors cursor-pointer ${
+                        reviewAvatarBusy ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {reviewAvatarBusy
+                          ? 'Converting...'
+                          : reviewAvatarUrl
+                            ? 'Change Photo'
+                            : 'Upload Photo'}
+                      </span>
+                    </label>
+                    {reviewAvatarUrl ? (
+                      <button
+                        type="button"
+                        onClick={clearReviewAvatar}
+                        aria-label="Remove uploaded profile photo"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#FECACA] bg-white text-[#991B1B] hover:bg-[#FEF2F2] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
                 <label className="block space-y-1.5 mb-5">
                   <span className="flex items-center justify-between ax-index text-[10px] text-[#4D5A73]">
                     <span>Your Review *</span>
@@ -835,112 +873,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
               </form>
             )}
 
-            <div className="space-y-5">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  {displayedReviews.map((item, idx) => (
-                    <button
-                      key={`dot-${item.id}`}
-                      type="button"
-                      aria-label={`Go to review ${idx + 1}`}
-                      onClick={() => scrollReviewsToIndex(idx)}
-                      className={`h-2 rounded-full transition-all duration-300 ${
-                        activeReviewSlide === idx
-                          ? 'w-7 bg-[#0037B1]'
-                          : 'w-2 bg-[#C8D1E2] hover:bg-[#051635]/45'
-                      }`}
-                    />
-                  ))}
-                  <span className="ml-2 ax-index text-[10px] text-[#5A667E]">
-                    {String(activeReviewSlide + 1).padStart(2, '0')} /{' '}
-                    {String(displayedReviews.length).padStart(2, '0')}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label="Previous review"
-                    onClick={() => scrollReviewsToIndex(activeReviewSlide - 1)}
-                    className="w-10 h-10 rounded-full border border-[#051635]/20 bg-white text-[#051635] flex items-center justify-center hover:bg-[#051635] hover:text-white transition-colors"
-                  >
-                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next review"
-                    onClick={() => scrollReviewsToIndex(activeReviewSlide + 1)}
-                    className="w-10 h-10 rounded-full border border-[#051635]/20 bg-white text-[#051635] flex items-center justify-center hover:bg-[#0037B1] hover:border-[#0037B1] hover:text-white transition-colors"
-                  >
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <div
-                ref={reviewsTrackRef}
-                onScroll={handleReviewsScroll}
-                className="relative flex gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-3 -mx-1 px-1 [overflow-anchor:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              >
-                {displayedReviews.map((review, idx) => {
-                  const isNavy = review.tone === 'navy';
-                  const isRoyal = review.tone === 'royal';
-                  const cardClass = isNavy
-                    ? 'bg-[#051635] text-white'
-                    : isRoyal
-                      ? 'bg-[#0037B1] text-white'
-                      : 'bg-white text-[#051635] border border-[#DCE1EC]';
-
-                  return (
-                    <article
-                      key={review.id}
-                      className={`${cardClass} w-[86%] sm:w-[58%] lg:w-[40%] shrink-0 snap-start rounded-[24px] p-7 sm:p-8 flex flex-col justify-between gap-8 transition-transform duration-300 hover:-translate-y-1`}
-                    >
-                      <div className="space-y-5">
-                        <div className="flex items-center justify-between gap-3">
-                          <span
-                            className={`ax-index text-[10px] ${
-                              isNavy || isRoyal ? 'text-[#DFFA05]' : 'text-[#0037B1]'
-                            }`}
-                          >
-                            {String(idx + 1).padStart(2, '0')} · {review.tag}
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className={`font-serif italic text-4xl leading-none ${
-                              isNavy || isRoyal ? 'text-[#DFFA05]' : 'text-[#0037B1]'
-                            }`}
-                          >
-                            “
-                          </span>
-                        </div>
-
-                        <blockquote className="text-[15.5px] leading-[1.68] opacity-95">
-                          “{review.quote}”
-                        </blockquote>
-                      </div>
-
-                      <div
-                        className={`pt-5 border-t flex flex-col gap-1 ${
-                          isNavy || isRoyal ? 'border-white/15' : 'border-[#E3E7F0]'
-                        }`}
-                      >
-                        <span className="font-poster text-xl uppercase leading-none">
-                          {review.roleLabel}
-                        </span>
-                        <span
-                          className={`ax-index text-[10px] ${
-                            isNavy || isRoyal ? 'text-white/65' : 'text-[#5A667E]'
-                          }`}
-                        >
-                          {review.service}
-                        </span>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
+            <ReviewsCarousel
+              reviews={displayedReviews}
+              paused={showReviewForm || reviewAvatarBusy}
+            />
           </div>
         </section>
       </ErrorBoundary>

@@ -4,6 +4,7 @@ import { FOUNDER_EXPERTISE, SITE_INFO } from '../../data/siteContent';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import { SectionKicker } from '../ui/Primitives';
 import { FounderPortraitFrame } from '../ui/ServiceVisuals';
+import { SocialLinks } from '../ui/SocialLinks';
 
 interface FounderPageProps {
   onNavigate: (path: string) => void;
@@ -118,11 +119,15 @@ export function FounderPage({ onNavigate }: FounderPageProps) {
             </button>
           </div>
 
-          <div className="pt-4 border-t border-white/15 flex justify-end">
+          <div className="pt-6 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="ax-index text-[10px] text-white/65">Follow</span>
+              <SocialLinks variant="cobalt" />
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('/admin/')}
-              className="ax-index text-[10px] text-white/65 hover:text-[#DFFA05] transition-colors"
+              className="ax-index text-[10px] text-white/65 hover:text-[#DFFA05] transition-colors self-start sm:self-auto"
             >
               Owner · Manage Review Approvals →
             </button>

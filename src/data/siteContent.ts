@@ -41,6 +41,60 @@ export const SITE_INFO = {
     'My goal is to help businesses build a stronger digital presence through practical strategies, modern technology and solutions that support long-term growth.',
 } as const;
 
+export type SocialPlatform =
+  | 'facebook'
+  | 'instagram'
+  | 'tiktok'
+  | 'threads'
+  | 'x'
+  | 'linkedin';
+
+export interface SocialLinkItem {
+  id: SocialPlatform;
+  label: string;
+  handle: string;
+  url: string;
+}
+
+export const SOCIAL_LINKS: SocialLinkItem[] = [
+  {
+    id: 'facebook',
+    label: 'Facebook',
+    handle: 'Aiaxis1',
+    url: 'https://www.facebook.com/Aiaxis1',
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    handle: '@aiaxis1',
+    url: 'https://www.instagram.com/aiaxis1/',
+  },
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    handle: '@aiaxis1',
+    url: 'https://www.tiktok.com/@aiaxis1',
+  },
+  {
+    id: 'threads',
+    label: 'Threads',
+    handle: '@aiaxis1',
+    url: 'https://www.threads.com/@aiaxis1',
+  },
+  {
+    id: 'x',
+    label: 'X (Twitter)',
+    handle: '@aiaxisdma',
+    url: 'https://x.com/aiaxisdma',
+  },
+  {
+    id: 'linkedin',
+    label: 'LinkedIn',
+    handle: 'aiaxis',
+    url: 'https://www.linkedin.com/in/aiaxis',
+  },
+];
+
 export const MAIN_NAV = [
   { label: 'Home', path: '/' },
   { label: 'About', path: '/about/' },
@@ -828,6 +882,7 @@ export interface ClientReviewSlot {
   service?: string;
   quote: string;
   roleLabel: string;
+  avatarUrl?: string;
   tone: 'light' | 'navy' | 'royal';
   isUserSubmitted?: boolean;
 }

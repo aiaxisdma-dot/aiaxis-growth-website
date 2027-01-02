@@ -39,7 +39,13 @@ import {
   parseGalleryUrls,
   type EventItem,
 } from './events';
-import { formatFileSize, isSafeWebpDataUrl } from './imageUpload';
+import { formatFileSize, isSafeAvatarWebpDataUrl, isSafeWebpDataUrl } from './imageUpload';
+import {
+  buildDisplayedReviews,
+  getCircularOffset,
+  getReviewerInitials,
+  wrapReviewIndex,
+} from './reviews';
 
 test('normalizePath enforces leading and trailing slashes', () => {
   assert.equal(normalizePath(''), '/');
@@ -443,6 +449,46 @@ test('WebP data URL safety and event media hydration work cleanly', () => {
   assert.equal(getEventPhotos(hydrated).length, 3);
   assert.equal(getEventPhotos(hydrated)[0], validWebp);
   assert.equal(getEventPhotos(hydrated)[1], 'https://cdn.example.com/url-photo.webp');
+});
+
+test('reviews helpers auto-hide sample reviews, compute initials, wrap smoothly, and cap avatar WebP size', () => {
+  assert.equal(getReviewerInitials('Kashif Wazir'), 'KW');
+  assert.equal(getReviewerInitials('Tariq'), 'TA');
+  assert.equal(getReviewerInitials('  B   Maalik '), 'BM');
+  assert.equal(getReviewerInitials(''), 'A');
+
+  assert.equal(wrapReviewIndex(-1, 3), 2);
+  assert.equal(wrapReviewIndex(3, 3), 0);
+  assert.equal(wrapReviewIndex(5, 3), 2);
+
+  assert.equal(getCircularOffset(0, 0, 3), 0);
+  assert.equal(getCircularOffset(1, 0, 3), 1);
+  assert.equal(getCircularOffset(2, 0, 3), -1);
+  assert.equal(getCircularOffset(0, 2, 3), 1);
+
+  const sample = [
+    { id: 's1', tag: 'Sample Review', service: 'Web', quote: 'Sample one', roleLabel: 'Client 1', tone: 'light' as const },
+    { id: 's2', tag: 'Sample Review', service: 'SEO', quote: 'Sample two', roleLabel: 'Client 2', tone: 'navy' as const },
+  ];
+
+  // When no live approved reviews exist, keep sample reviews
+  assert.equal(buildDisplayedReviews([], sample).length, 2);
+  assert.equal(buildDisplayedReviews([], sample)[0]?.tag, 'Sample Review');
+
+  // As soon as 1+ live review exists, sample reviews automatically hide
+  const validAvatar = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const displayedLive = buildDisplayedReviews(
+    [{ id: 'live-1', name: 'Ali Khan', service: 'Web Design', quote: 'Fast and sharp work!', avatarUrl: validAvatar }],
+    sample
+  );
+  assert.equal(displayedLive.length, 1);
+  assert.equal(displayedLive[0]?.tag, 'Client Review');
+  assert.equal(displayedLive[0]?.roleLabel, 'Ali Khan');
+  assert.equal(displayedLive[0]?.avatarUrl, validAvatar);
+
+  assert.equal(isSafeAvatarWebpDataUrl(validAvatar), true);
+  assert.equal(isSafeAvatarWebpDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false);
+  assert.equal(isSafeAvatarWebpDataUrl(`data:image/webp;base64,${'A'.repeat(35_000)}`), false);
 });
 
 

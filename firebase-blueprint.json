@@ -22,6 +22,11 @@
           "minLength": 10,
           "maxLength": 500
         },
+        "avatarDataUrl": {
+          "type": "string",
+          "description": "Optional compressed square WebP reviewer photo data URL capped at 32000 characters.",
+          "maxLength": 32000
+        },
         "status": {
           "type": "string",
           "enum": ["pending", "approved"],

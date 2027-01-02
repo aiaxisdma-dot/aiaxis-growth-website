@@ -1,6 +1,9 @@
 export const MAX_WEBP_DATA_URL_LENGTH = 180_000;
 export const TARGET_WEBP_DATA_URL_LENGTH = 165_000;
+export const MAX_AVATAR_DATA_URL_LENGTH = 32_000;
+export const TARGET_AVATAR_DATA_URL_LENGTH = 28_000;
 export const MAX_SOURCE_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_AVATAR_SOURCE_BYTES = 10 * 1024 * 1024;
 export const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
 
 const WEBP_BASE64_PATTERN = /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -17,6 +20,14 @@ export interface CompressedWebpImage {
 export function isSafeWebpDataUrl(raw: string): boolean {
   const value = raw.trim();
   if (!value || value.length < 30 || value.length > MAX_WEBP_DATA_URL_LENGTH) {
+    return false;
+  }
+  return value.startsWith(WEBP_DATA_URL_PREFIX) && WEBP_BASE64_PATTERN.test(value);
+}
+
+export function isSafeAvatarWebpDataUrl(raw: string): boolean {
+  const value = raw.trim();
+  if (!value || value.length < 30 || value.length > MAX_AVATAR_DATA_URL_LENGTH) {
     return false;
   }
   return value.startsWith(WEBP_DATA_URL_PREFIX) && WEBP_BASE64_PATTERN.test(value);
@@ -120,6 +131,74 @@ export async function convertImageFileToWebp(file: File): Promise<CompressedWebp
     }
 
     throw new Error(`"${file.name}" could not be compressed small enough. Please crop or pick a smaller photo.`);
+  } finally {
+    source.cleanup();
+  }
+}
+
+/**
+ * Center-crops an image file into a crisp square avatar and converts it to a compact
+ * WebP data URL (capped under ~21 KB) suitable for reviewer profile photos.
+ */
+export async function convertAvatarFileToWebp(file: File): Promise<CompressedWebpImage> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error(`"${file.name}" is not a supported image file.`);
+  }
+  if (file.type === 'image/svg+xml') {
+    throw new Error('SVG files are not allowed for security. Please choose JPG, PNG, or WebP.');
+  }
+  if (file.size > MAX_AVATAR_SOURCE_BYTES) {
+    throw new Error(`"${file.name}" is larger than 10 MB. Please choose a smaller photo.`);
+  }
+
+  const source = await loadImageSource(file);
+  try {
+    const sizeSteps = [180, 144, 120, 96];
+    const qualitySteps = [0.82, 0.72, 0.6, 0.48];
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Your browser could not process this image.');
+    }
+
+    const minDim = Math.min(source.width, source.height);
+    const scaleCover = (target: number) => target / Math.max(1, minDim);
+
+    for (const targetSize of sizeSteps) {
+      canvas.width = targetSize;
+      canvas.height = targetSize;
+      ctx.clearRect(0, 0, targetSize, targetSize);
+
+      const scale = scaleCover(targetSize);
+      const drawW = Math.max(targetSize, Math.round(source.width * scale));
+      const drawH = Math.max(targetSize, Math.round(source.height * scale));
+      const offsetX = Math.round((targetSize - drawW) / 2);
+      const offsetY = Math.round((targetSize - drawH) / 2);
+
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      source.draw(ctx, drawW, drawH);
+      ctx.restore();
+
+      for (const quality of qualitySteps) {
+        const dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith(WEBP_DATA_URL_PREFIX)) {
+          throw new Error('This browser does not support automatic WebP conversion. Try Chrome, Edge, or Firefox.');
+        }
+        if (dataUrl.length <= TARGET_AVATAR_DATA_URL_LENGTH && isSafeAvatarWebpDataUrl(dataUrl)) {
+          return {
+            dataUrl,
+            width: targetSize,
+            height: targetSize,
+            originalBytes: file.size,
+            compressedBytes: estimateBase64Bytes(dataUrl),
+            fileName: file.name,
+          };
+        }
+      }
+    }
+
+    throw new Error('Could not compress this profile photo small enough. Please choose a simpler photo.');
   } finally {
     source.cleanup();
   }
