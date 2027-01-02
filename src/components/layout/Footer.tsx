@@ -2,6 +2,7 @@ import React from 'react';
 import { CORE_SERVICES, MAIN_NAV, SITE_INFO } from '../../data/siteContent';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import { buildServicePath } from '../../lib/routing';
+import { BrandMark } from '../ui/Primitives';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
@@ -18,6 +19,14 @@ export function Footer({ onNavigate }: FooterProps) {
       <div className="ax-container pt-14 md:pt-20 pb-8">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-14 border-b border-white/12">
           <div className="md:col-span-4 space-y-4">
+            <a
+              href="/"
+              onClick={(e) => go(e, '/')}
+              aria-label="AiAxis Home"
+              className="inline-block"
+            >
+              <BrandMark inverted />
+            </a>
             <p className="text-sm text-white/70 max-w-xs leading-relaxed">
               Websites, marketing, SEO, visuals, outreach &amp; AI automation for ambitious small businesses.
             </p>

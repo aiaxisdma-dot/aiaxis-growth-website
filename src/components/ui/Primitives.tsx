@@ -8,17 +8,13 @@ interface BrandMarkProps {
 
 export function BrandMark({ inverted = false, className = '' }: BrandMarkProps) {
   return (
-    <span className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${className}`}>
-      <span
-        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-          inverted ? 'bg-[#DFFA05]' : 'bg-[#0037B1]'
-        }`}
+    <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
+      <img
+        src="/assets/aistudio/Gemini_Generated_Image_db57f90fd99719b1_ff2c853d.png"
+        alt=""
         aria-hidden="true"
-      >
-        <span
-          className={`w-2 h-2 rounded-full ${inverted ? 'bg-[#051635]' : 'bg-white'}`}
-        />
-      </span>
+        className="w-7 h-7 object-contain shrink-0"
+      />
       <span
         className={`font-poster text-[21px] tracking-[0.04em] uppercase leading-none ${
           inverted ? 'text-white' : 'text-[#051635]'
