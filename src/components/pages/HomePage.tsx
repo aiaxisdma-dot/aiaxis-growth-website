@@ -28,14 +28,7 @@ import {
   type EventItem,
   type EventMediaItem,
 } from '../../lib/events';
-import {
-  fetchEventMedia,
-  publishReview,
-  subscribeToPublicEvents,
-  subscribeToReviews,
-  testConnection,
-  type PublishedReviewRecord,
-} from '../../lib/firebase';
+import type { PublishedReviewRecord } from '../../lib/firebase';
 import { convertAvatarFileToWebp, formatFileSize } from '../../lib/imageUpload';
 import { buildDisplayedReviews } from '../../lib/reviews';
 import { buildServicePath } from '../../lib/routing';
@@ -91,22 +84,37 @@ export function HomePage({ onNavigate }: HomePageProps) {
   }, []);
 
   useEffect(() => {
-    void testConnection();
-    const unsubscribe = subscribeToReviews(
-      (items) => {
-        setLiveReviews(items);
-      },
-      () => {
-        setReviewError('Live reviews could not load right now.');
-      }
-    );
-    const unsubEvents = subscribeToPublicEvents(
-      (items) => setPublicEvents(items),
-      () => setPublicEvents([])
-    );
+    let cancelled = false;
+    let unsubscribeReviews: (() => void) | undefined;
+    let unsubscribeEvents: (() => void) | undefined;
+
+    const timer = window.setTimeout(() => {
+      void import('../../lib/firebase').then((fb) => {
+        if (cancelled) return;
+        unsubscribeReviews = fb.subscribeToReviews(
+          (items) => {
+            if (!cancelled) setLiveReviews(items);
+          },
+          () => {
+            if (!cancelled) setReviewError('Live reviews could not load right now.');
+          }
+        );
+        unsubscribeEvents = fb.subscribeToPublicEvents(
+          (items) => {
+            if (!cancelled) setPublicEvents(items);
+          },
+          () => {
+            if (!cancelled) setPublicEvents([]);
+          }
+        );
+      });
+    }, 80);
+
     return () => {
-      unsubscribe();
-      unsubEvents();
+      cancelled = true;
+      window.clearTimeout(timer);
+      unsubscribeReviews?.();
+      unsubscribeEvents?.();
     };
   }, []);
 
@@ -118,24 +126,28 @@ export function HomePage({ onNavigate }: HomePageProps) {
       return;
     }
 
-    void Promise.all(
-      withMedia.map(async (item) => {
-        try {
-          const versionKey = `${item.mediaCount ?? 0}:${item.updatedAtMs ?? item.createdAtMs ?? 0}`;
-          const items = await fetchEventMedia(item.id, versionKey);
-          return [item.id, items] as const;
-        } catch {
-          return [item.id, [] as EventMediaItem[]] as const;
+    void import('../../lib/firebase')
+      .then(({ fetchEventMedia }) =>
+        Promise.all(
+          withMedia.map(async (item) => {
+            try {
+              const versionKey = `${item.mediaCount ?? 0}:${item.updatedAtMs ?? item.createdAtMs ?? 0}`;
+              const items = await fetchEventMedia(item.id, versionKey);
+              return [item.id, items] as const;
+            } catch {
+              return [item.id, [] as EventMediaItem[]] as const;
+            }
+          })
+        )
+      )
+      .then((entries) => {
+        if (cancelled) return;
+        const next: Record<string, EventMediaItem[]> = {};
+        for (const [id, items] of entries) {
+          next[id] = [...items];
         }
-      })
-    ).then((entries) => {
-      if (cancelled) return;
-      const next: Record<string, EventMediaItem[]> = {};
-      for (const [id, items] of entries) {
-        next[id] = [...items];
-      }
-      setEventMediaMap(next);
-    });
+        setEventMediaMap(next);
+      });
 
     return () => {
       cancelled = true;
@@ -205,6 +217,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
     setReviewSubmitting(true);
     try {
+      const { publishReview } = await import('../../lib/firebase');
       await publishReview({
         name: trimmedName,
         service: reviewService || undefined,

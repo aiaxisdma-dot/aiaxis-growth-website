@@ -70,13 +70,13 @@ interface SocialLinksProps {
 export function SocialLinks({ variant = 'footer', className = '' }: SocialLinksProps) {
   const linkClass =
     variant === 'cobalt'
-      ? 'inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-[#DFFA05] hover:border-[#DFFA05] hover:text-[#051635] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DFFA05] transition-colors'
-      : 'inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/80 hover:bg-[#DFFA05] hover:border-[#DFFA05] hover:text-[#051635] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DFFA05] transition-colors';
+      ? 'inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-[#DFFA05] hover:border-[#DFFA05] hover:text-[#051635] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DFFA05] transition-colors'
+      : 'inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/80 hover:bg-[#DFFA05] hover:border-[#DFFA05] hover:text-[#051635] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DFFA05] transition-colors';
 
   return (
     <ul
       aria-label="AiAxis social media profiles"
-      className={`flex flex-wrap items-center gap-2 ${className}`.trim()}
+      className={`flex flex-wrap items-center gap-1.5 ${className}`.trim()}
     >
       {SOCIAL_LINKS.map((item) => (
         <li key={item.id}>
@@ -88,7 +88,7 @@ export function SocialLinks({ variant = 'footer', className = '' }: SocialLinksP
             title={`${item.label} · ${item.handle}`}
             className={linkClass}
           >
-            <SocialIcon platform={item.id} />
+            <SocialIcon platform={item.id} className="w-3.5 h-3.5" />
           </a>
         </li>
       ))}

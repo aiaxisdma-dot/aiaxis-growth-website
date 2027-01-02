@@ -3,20 +3,37 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Footer } from './components/layout/Footer';
 import { Header } from './components/layout/Header';
-import { AboutPage } from './components/pages/AboutPage';
-import { AdminReviewsPage } from './components/pages/AdminReviewsPage';
-import { ContactPage } from './components/pages/ContactPage';
-import { EventsPage } from './components/pages/EventsPage';
-import { FounderPage } from './components/pages/FounderPage';
 import { HomePage } from './components/pages/HomePage';
-import { PortfolioPage } from './components/pages/PortfolioPage';
-import { ServiceDetailPage } from './components/pages/ServiceDetailPage';
-import { ServicesOverviewPage } from './components/pages/ServicesOverviewPage';
 import { BackToTop } from './components/ui/BackToTop';
 import { getRouteTitle, parseRoute, type ServiceSlug } from './lib/routing';
+
+const AboutPage = lazy(() =>
+  import('./components/pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const AdminReviewsPage = lazy(() =>
+  import('./components/pages/AdminReviewsPage').then((m) => ({ default: m.AdminReviewsPage }))
+);
+const ContactPage = lazy(() =>
+  import('./components/pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
+const EventsPage = lazy(() =>
+  import('./components/pages/EventsPage').then((m) => ({ default: m.EventsPage }))
+);
+const FounderPage = lazy(() =>
+  import('./components/pages/FounderPage').then((m) => ({ default: m.FounderPage }))
+);
+const PortfolioPage = lazy(() =>
+  import('./components/pages/PortfolioPage').then((m) => ({ default: m.PortfolioPage }))
+);
+const ServiceDetailPage = lazy(() =>
+  import('./components/pages/ServiceDetailPage').then((m) => ({ default: m.ServiceDetailPage }))
+);
+const ServicesOverviewPage = lazy(() =>
+  import('./components/pages/ServicesOverviewPage').then((m) => ({ default: m.ServicesOverviewPage }))
+);
 
 function readInitialSearchService(): string {
   if (typeof window === 'undefined') return '';
@@ -120,7 +137,15 @@ export default function App() {
         onNavigate={navigate}
       />
       <main id="main-content" className="flex-1">
-        {renderPage()}
+        <Suspense
+          fallback={
+            <div className="min-h-[55vh] flex items-center justify-center bg-[#F6F7FA]">
+              <span className="ax-index text-[11px] text-[#0037B1]">Loading…</span>
+            </div>
+          }
+        >
+          {renderPage()}
+        </Suspense>
       </main>
       <Footer onNavigate={navigate} />
       <BackToTop />

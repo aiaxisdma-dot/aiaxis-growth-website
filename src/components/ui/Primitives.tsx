@@ -74,6 +74,8 @@ export function SafeImage({
         src={src}
         alt={alt}
         loading={eager ? 'eager' : 'lazy'}
+        decoding={eager ? 'sync' : 'async'}
+        fetchPriority={eager ? 'high' : 'auto'}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] ${imgClassName}`}
