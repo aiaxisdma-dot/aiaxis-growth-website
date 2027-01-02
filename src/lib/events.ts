@@ -13,6 +13,8 @@ export interface EventItem {
   imageUrl: string;
   galleryUrls: string[];
   videoUrl: string;
+  isLive?: boolean;
+  liveUrl?: string;
   registrationUrl: string;
   source?: 'live' | 'static';
   createdAtMs?: number;
@@ -121,12 +123,106 @@ export function isEventDatePast(raw: string, todayIso?: string): boolean {
   return value < reference;
 }
 
+export interface EventCountdown {
+  label: string;
+  kind: 'days' | 'tomorrow' | 'hours' | 'today';
+}
+
+export function extractStartTimeFromText(text: string): { hour24: number; minute: number } | null {
+  const match = text.match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const meridiem = match[3].toUpperCase();
+  if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+  if (meridiem === 'AM') {
+    hour = hour === 12 ? 0 : hour;
+  } else {
+    hour = hour === 12 ? 12 : hour + 12;
+  }
+  return { hour24: hour, minute };
+}
+
+export function getEventCountdown(
+  eventDate: string,
+  location = '',
+  now: Date = new Date()
+): EventCountdown | null {
+  const value = eventDate.trim();
+  const match = value.match(ISO_DATE_PATTERN);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  const nowDayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const eventDayUtc = Date.UTC(year, month - 1, day);
+  const diffDays = Math.round((eventDayUtc - nowDayUtc) / 86_400_000);
+
+  if (diffDays < 0) return null;
+  if (diffDays >= 2) {
+    return { label: `In ${diffDays} Days`, kind: 'days' };
+  }
+  if (diffDays === 1) {
+    return { label: 'Tomorrow', kind: 'tomorrow' };
+  }
+
+  // Same calendar day: compute hours/minutes remaining if a start time exists
+  const parsedTime = extractStartTimeFromText(location);
+  if (!parsedTime) {
+    return { label: 'Today', kind: 'today' };
+  }
+
+  const targetLocal = new Date(year, month - 1, day, parsedTime.hour24, parsedTime.minute, 0, 0);
+  const diffMs = targetLocal.getTime() - now.getTime();
+  if (diffMs <= 0) {
+    return { label: 'Today', kind: 'today' };
+  }
+
+  const totalMinutes = Math.ceil(diffMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours <= 0) {
+    return { label: `${minutes}m left`, kind: 'hours' };
+  }
+  return {
+    label: `${String(hours).padStart(2, '0')}h : ${String(minutes).padStart(2, '0')}m left`,
+    kind: 'hours',
+  };
+}
+
 export function parseGalleryUrls(multiline: string): string[] {
   return multiline
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => isSafeMediaUrl(line))
     .slice(0, 6);
+}
+
+export function isEventCurrentlyLive(item: EventItem): boolean {
+  if (!item.isLive) return false;
+  const liveUrl = (item.liveUrl ?? '').trim();
+  const videoUrl = (item.videoUrl ?? '').trim();
+  return isSafeHttpsUrl(liveUrl) || Boolean(extractYouTubeId(videoUrl));
+}
+
+export function getEventLiveTarget(item: EventItem): {
+  type: 'youtube-embed' | 'external' | 'none';
+  url: string;
+} {
+  const liveUrl = (item.liveUrl ?? '').trim();
+  const videoUrl = (item.videoUrl ?? '').trim();
+  if (liveUrl && isSafeHttpsUrl(liveUrl)) {
+    return {
+      type: extractYouTubeId(liveUrl) ? 'youtube-embed' : 'external',
+      url: liveUrl,
+    };
+  }
+  if (videoUrl && extractYouTubeId(videoUrl)) {
+    return { type: 'youtube-embed', url: videoUrl };
+  }
+  return { type: 'none', url: '' };
 }
 
 export function filterVisibleEvents(events: EventItem[], tab: EventsTab): EventItem[] {
@@ -137,7 +233,12 @@ export function filterVisibleEvents(events: EventItem[], tab: EventsTab): EventI
     case 'past':
       return publicItems.filter((item) => item.status === 'past' && item.category !== 'video');
     case 'videos':
-      return publicItems.filter((item) => item.category === 'video' || Boolean(extractYouTubeId(item.videoUrl)));
+      return publicItems.filter(
+        (item) =>
+          item.category === 'video' ||
+          Boolean(extractYouTubeId(item.videoUrl)) ||
+          Boolean(extractYouTubeId(item.liveUrl ?? ''))
+      );
     case 'all':
     default:
       return publicItems;
@@ -146,6 +247,10 @@ export function filterVisibleEvents(events: EventItem[], tab: EventsTab): EventI
 
 export function sortEventsForPublic(events: EventItem[]): EventItem[] {
   return [...events].sort((a, b) => {
+    const aLive = isEventCurrentlyLive(a) ? 0 : 1;
+    const bLive = isEventCurrentlyLive(b) ? 0 : 1;
+    if (aLive !== bLive) return aLive - bLive;
+
     const aUpcoming = a.status === 'upcoming' ? 0 : 1;
     const bUpcoming = b.status === 'upcoming' ? 0 : 1;
     if (aUpcoming !== bUpcoming) return aUpcoming - bUpcoming;
@@ -164,7 +269,9 @@ export function sortEventsForPublic(events: EventItem[]): EventItem[] {
 export function getActiveUpcomingEvents(events: EventItem[], todayIso?: string): EventItem[] {
   return sortEventsForPublic(
     events.filter(
-      (item) => item.status === 'upcoming' && !isEventDatePast(item.eventDate, todayIso)
+      (item) =>
+        item.status === 'upcoming' &&
+        (isEventCurrentlyLive(item) || !isEventDatePast(item.eventDate, todayIso))
     )
   );
 }

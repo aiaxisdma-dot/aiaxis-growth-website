@@ -1,16 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Calendar,
+  Clock,
   MapPin,
   MessageSquare,
+  Radio,
 } from 'lucide-react';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   EVENT_CATEGORY_LABELS,
   formatEventDate,
+  getEventCountdown,
+  getEventLiveTarget,
+  isEventCurrentlyLive,
   isSafeMediaUrl,
   type EventItem,
 } from '../../lib/events';
@@ -22,6 +27,12 @@ interface UpcomingEventSpotlightProps {
 
 export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpotlightProps) {
   const [rawIndex, setRawIndex] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (events.length === 0) return null;
 
@@ -41,6 +52,9 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
   const yearNum = dateParts ? dateParts[1] : '';
 
   const hasPoster = Boolean(event.imageUrl && isSafeMediaUrl(event.imageUrl));
+  const isLiveNow = isEventCurrentlyLive(event);
+  const liveTarget = getEventLiveTarget(event);
+  const countdown = isLiveNow ? null : getEventCountdown(event.eventDate, event.location, new Date(nowMs));
   const waHref = buildWhatsAppUrl(
     `Hello AiAxis, I would like to reserve a seat for "${event.title}"${formattedDate ? ` (${formattedDate})` : ''}.`
   );
@@ -53,12 +67,9 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
       className="ax-container pt-3 pb-4 md:pt-5 md:pb-6"
       aria-label="Upcoming events spotlight"
     >
-      <div className="relative rounded-[26px] overflow-hidden bg-white text-[#051635] border border-[#D4DDEB] shadow-[0_20px_54px_rgba(5,22,53,0.08)]">
-        {/* Crisp top brand accent line */}
-        <div className="h-[4px] w-full flex" aria-hidden="true">
-          <div className="w-28 bg-[#DFFA05] shrink-0" />
-          <div className="flex-1 bg-[#0062FD]" />
-        </div>
+      <div className="relative rounded-[26px] overflow-hidden bg-white text-[#051635] border-2 border-[#0062FD] shadow-[0_22px_56px_rgba(0,98,253,0.14)] transition-transform duration-300 hover:-translate-y-0.5">
+        {/* Solid bright blue top brand accent line */}
+        <div className="h-[5px] w-full bg-[#0062FD]" aria-hidden="true" />
 
         <div
           key={event.id}
@@ -85,13 +96,29 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
             {/* Header rail: kicker + multi-event slider controls */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E6EBF3]">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 ax-index text-[10px] sm:text-[11px] text-[#0037B1]">
-                  <span
-                    className="w-2 h-2 rounded-full bg-[#0062FD]"
-                    aria-hidden="true"
-                  />
-                  Upcoming · {EVENT_CATEGORY_LABELS[event.category]}
+                <span
+                  className={`inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] ${
+                    isLiveNow ? 'text-[#DC2626] font-bold' : 'text-[#0037B1]'
+                  }`}
+                >
+                  <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                    <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" />
+                    <span className="relative h-2 w-2 rounded-full bg-[#DC2626]" />
+                  </span>
+                  {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
                 </span>
+                {countdown ? (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] ${
+                      countdown.kind === 'hours' || countdown.kind === 'today'
+                        ? 'bg-[#DFFA05] text-[#051635] border border-[#C6DF00]'
+                        : 'bg-[#EEF4FF] text-[#0037B1] border border-[#C9DBFF]'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{countdown.label}</span>
+                  </span>
+                ) : null}
                 {hasMultiple ? (
                   <span className="ax-index text-[10px] text-[#5B6880]">
                     / {String(activeIdx + 1).padStart(2, '0')} of {String(total).padStart(2, '0')}
@@ -168,15 +195,36 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
             {/* Footer actions + dots */}
             <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
               <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                <a
-                  href={waHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#051635] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#0037B1] transition-colors whitespace-nowrap"
-                >
-                  <MessageSquare className="w-3.5 h-3.5 text-[#DFFA05]" aria-hidden="true" />
-                  <span>Reserve Seat</span>
-                </a>
+                {isLiveNow && liveTarget.type === 'external' ? (
+                  <a
+                    href={liveTarget.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ax-cta-sheen inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
+                  >
+                    <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Join Live</span>
+                  </a>
+                ) : isLiveNow && liveTarget.type === 'youtube-embed' ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/events/')}
+                    className="ax-cta-sheen inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
+                  >
+                    <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Join Live</span>
+                  </button>
+                ) : (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ax-cta-sheen inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#051635] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#0037B1] transition-colors whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-[#DFFA05]" aria-hidden="true" />
+                    <span>Reserve Seat</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => onNavigate('/events/')}

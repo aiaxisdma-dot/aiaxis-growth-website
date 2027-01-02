@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Calendar, MapPin, MessageSquare, X } from 'lucide-react';
+import { ArrowUpRight, Calendar, Clock, MapPin, MessageSquare, Radio, X } from 'lucide-react';
 import { buildWhatsAppUrl } from '../../lib/contact';
 import {
   EVENT_CATEGORY_LABELS,
   formatEventDate,
+  getEventCountdown,
+  getEventLiveTarget,
+  isEventCurrentlyLive,
   isSafeMediaUrl,
   type EventItem,
 } from '../../lib/events';
@@ -34,6 +37,13 @@ function markPopupSeen(eventId: string): void {
 
 export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProps) {
   const [open, setOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [open]);
 
   useEffect(() => {
     if (!event) {
@@ -72,6 +82,9 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
 
   const formattedDate = formatEventDate(event.eventDate);
   const hasPhoto = Boolean(event.imageUrl && isSafeMediaUrl(event.imageUrl));
+  const isLiveNow = isEventCurrentlyLive(event);
+  const liveTarget = getEventLiveTarget(event);
+  const countdown = isLiveNow ? null : getEventCountdown(event.eventDate, event.location, new Date(nowMs));
   const whatsappHref = buildWhatsAppUrl(
     `Hello AiAxis, I would like to reserve a seat for "${event.title}"${formattedDate ? ` (${formattedDate})` : ''}.`
   );
@@ -107,9 +120,16 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
 
         {/* Mobile Top Bar (keeps close button clear of the larger poster) */}
         <div className="flex md:hidden items-center justify-between gap-3 px-4 pt-3 pb-2 bg-[#07142C]">
-          <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#DFFA05]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#DFFA05]" aria-hidden="true" />
-            Upcoming · {EVENT_CATEGORY_LABELS[event.category]}
+          <span
+            className={`inline-flex items-center gap-1.5 ax-index text-[10px] ${
+              isLiveNow ? 'text-[#FCA5A5]' : 'text-[#DFFA05]'
+            }`}
+          >
+            <span className="relative inline-flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
+              {isLiveNow ? <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" /> : null}
+              <span className={`relative w-1.5 h-1.5 rounded-full ${isLiveNow ? 'bg-[#EF4444]' : 'bg-[#DFFA05]'}`} />
+            </span>
+            {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
           </span>
           <button
             type="button"
@@ -138,14 +158,33 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
         >
           <div className="space-y-3.5 sm:space-y-4">
             <div className="flex flex-wrap items-center gap-3 md:pr-8">
-              <span className="hidden md:inline-flex items-center gap-1.5 ax-index text-[10px] text-[#DFFA05]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#DFFA05]" aria-hidden="true" />
-                Upcoming · {EVENT_CATEGORY_LABELS[event.category]}
+              <span
+                className={`hidden md:inline-flex items-center gap-1.5 ax-index text-[10px] ${
+                  isLiveNow ? 'text-[#FCA5A5]' : 'text-[#DFFA05]'
+                }`}
+              >
+                <span className="relative inline-flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
+                  {isLiveNow ? <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" /> : null}
+                  <span className={`relative w-1.5 h-1.5 rounded-full ${isLiveNow ? 'bg-[#EF4444]' : 'bg-[#DFFA05]'}`} />
+                </span>
+                {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
               </span>
               {formattedDate ? (
                 <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-white/75">
                   <Calendar className="w-3 h-3" aria-hidden="true" />
                   <span>{formattedDate}</span>
+                </span>
+              ) : null}
+              {countdown ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ax-index text-[10px] ${
+                    countdown.kind === 'hours' || countdown.kind === 'today'
+                      ? 'bg-[#DFFA05] text-[#051635]'
+                      : 'bg-white/12 text-white border border-white/20'
+                  }`}
+                >
+                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>{countdown.label}</span>
                 </span>
               ) : null}
             </div>
@@ -170,16 +209,38 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-4 border-t border-white/15">
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setOpen(false)}
-              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
-            >
-              <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Reserve Seat</span>
-            </a>
+            {isLiveNow && liveTarget.type === 'external' ? (
+              <a
+                href={liveTarget.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className="ax-cta-sheen inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
+              >
+                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Join Live</span>
+              </a>
+            ) : isLiveNow && liveTarget.type === 'youtube-embed' ? (
+              <button
+                type="button"
+                onClick={handleViewDetails}
+                className="ax-cta-sheen inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors whitespace-nowrap"
+              >
+                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Join Live</span>
+              </button>
+            ) : (
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-[#DFFA05] text-[#051635] text-xs uppercase tracking-[0.08em] font-bold hover:bg-white transition-colors whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Reserve Seat</span>
+              </a>
+            )}
 
             <button
               type="button"

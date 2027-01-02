@@ -6,6 +6,7 @@ import {
   EyeOff,
   Pencil,
   Plus,
+  Radio,
   Trash2,
   Video,
   X,
@@ -42,6 +43,8 @@ const EMPTY_FORM = {
   imageUrl: '',
   galleryText: '',
   videoUrl: '',
+  isLive: false,
+  liveUrl: '',
   registrationUrl: '',
 };
 
@@ -88,6 +91,8 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       imageUrl: item.imageUrl,
       galleryText: (item.galleryUrls ?? []).join('\n'),
       videoUrl: item.videoUrl,
+      isLive: Boolean(item.isLive),
+      liveUrl: item.liveUrl ?? '',
       registrationUrl: item.registrationUrl,
     });
     setShowForm(true);
@@ -103,6 +108,7 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
     const summary = form.summary.trim();
     const imageUrl = form.imageUrl.trim();
     const videoUrl = form.videoUrl.trim();
+    const liveUrl = form.liveUrl.trim();
     const registrationUrl = form.registrationUrl.trim();
     const galleryUrls = parseGalleryUrls(form.galleryText);
 
@@ -122,6 +128,14 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       setErrorMsg('Video link must start with https:// (e.g. YouTube URL).');
       return;
     }
+    if (liveUrl && !isSafeHttpsUrl(liveUrl)) {
+      setErrorMsg('Live link must start with https:// (YouTube Live, Zoom, Meet, or Facebook Live).');
+      return;
+    }
+    if (form.isLive && !liveUrl && !extractYouTubeId(videoUrl)) {
+      setErrorMsg('Please paste a Live link (or YouTube URL) before turning LIVE ON.');
+      return;
+    }
     if (registrationUrl && !isSafeHttpsUrl(registrationUrl)) {
       setErrorMsg('Registration link must start with https://.');
       return;
@@ -137,6 +151,8 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
       imageUrl,
       galleryUrls,
       videoUrl,
+      isLive: form.isLive,
+      liveUrl,
       registrationUrl,
     };
 
@@ -180,11 +196,45 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
         imageUrl: item.imageUrl,
         galleryUrls: item.galleryUrls,
         videoUrl: item.videoUrl,
+        isLive: nextStatus === 'upcoming' ? Boolean(item.isLive) : false,
+        liveUrl: item.liveUrl ?? '',
         registrationUrl: item.registrationUrl,
       });
       setStatusMsg(`Updated status to "${nextStatus}".`);
     } catch {
       setErrorMsg('Could not update event status right now.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleLive = async (item: EventItem) => {
+    const nextLive = !item.isLive;
+    if (nextLive && !isSafeHttpsUrl(item.liveUrl ?? '') && !extractYouTubeId(item.videoUrl)) {
+      setErrorMsg('Add a Live link or YouTube URL in Edit before turning LIVE ON.');
+      return;
+    }
+    setBusyId(item.id);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      await updateEventItem(item.id, {
+        title: item.title,
+        category: item.category,
+        status: nextLive && item.status === 'hidden' ? 'upcoming' : item.status,
+        eventDate: item.eventDate,
+        location: item.location,
+        summary: item.summary,
+        imageUrl: item.imageUrl,
+        galleryUrls: item.galleryUrls,
+        videoUrl: item.videoUrl,
+        isLive: nextLive,
+        liveUrl: item.liveUrl ?? '',
+        registrationUrl: item.registrationUrl,
+      });
+      setStatusMsg(nextLive ? 'Event is now LIVE with a red Join Live button.' : 'Live badge turned off.');
+    } catch {
+      setErrorMsg('Could not toggle live status right now.');
     } finally {
       setBusyId(null);
     }
@@ -440,6 +490,53 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
             </label>
           </div>
 
+          <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <span className="inline-flex items-center gap-1.5 ax-index text-[10px] text-[#B91C1C]">
+                  <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Live Broadcast / Join Live</span>
+                </span>
+                <p className="text-xs text-[#7F1D1D]">
+                  Paste a YouTube Live, Zoom, Google Meet, or Facebook Live link — then switch LIVE ON when you start.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.isLive}
+                onClick={() => setForm((prev) => ({ ...prev, isLive: !prev.isLive }))}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs uppercase tracking-[0.07em] font-bold transition-colors ${
+                  form.isLive
+                    ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C]'
+                    : 'bg-white border border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEE2E2]'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    form.isLive ? 'bg-white' : 'bg-[#DC2626]/40'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{form.isLive ? 'LIVE ON' : 'Go Live: OFF'}</span>
+              </button>
+            </div>
+
+            <label className="block space-y-1.5">
+              <span className="ax-index text-[10px] text-[#7F1D1D]">
+                Live Stream / Meeting Link (Optional)
+              </span>
+              <input
+                type="url"
+                maxLength={500}
+                value={form.liveUrl}
+                onChange={(e) => setForm((prev) => ({ ...prev, liveUrl: e.target.value }))}
+                placeholder="https://www.youtube.com/live/... or https://zoom.us/j/..."
+                className="w-full rounded-xl border border-[#FCA5A5] bg-white px-4 py-3 text-sm text-[#051635] focus:border-[#DC2626] focus:outline-none"
+              />
+            </label>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="submit"
@@ -485,15 +582,18 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className={`ax-index text-[10px] ${
-                        isUpcoming
-                          ? 'text-[#DFFA05]'
-                          : isHidden
-                            ? 'text-[#64748B]'
-                            : 'text-[#0037B1]'
+                      className={`inline-flex items-center gap-1.5 ax-index text-[10px] ${
+                        item.isLive
+                          ? 'text-[#FCA5A5] font-bold'
+                          : isUpcoming
+                            ? 'text-[#DFFA05]'
+                            : isHidden
+                              ? 'text-[#64748B]'
+                              : 'text-[#0037B1]'
                       }`}
                     >
-                      {item.status.toUpperCase()} · {EVENT_CATEGORY_LABELS[item.category]}
+                      {item.isLive ? <Radio className="w-3 h-3 text-[#EF4444]" aria-hidden="true" /> : null}
+                      {item.isLive ? 'LIVE NOW' : item.status.toUpperCase()} · {EVENT_CATEGORY_LABELS[item.category]}
                     </span>
                     {dateLabel ? (
                       <span className="inline-flex items-center gap-1 ax-index text-[10px] opacity-75">
@@ -560,6 +660,24 @@ export function AdminEventsManager({ onNavigate }: AdminEventsManagerProps) {
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/30 text-white text-xs uppercase tracking-[0.07em] font-semibold hover:bg-white hover:text-[#051635]"
                     >
                       Mark Past
+                    </button>
+                  ) : null}
+
+                  {isSafeHttpsUrl(item.liveUrl ?? '') || extractYouTubeId(item.videoUrl) ? (
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleToggleLive(item)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs uppercase tracking-[0.07em] font-bold transition-colors ${
+                        item.isLive
+                          ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C]'
+                          : isUpcoming
+                            ? 'border border-[#FCA5A5]/60 text-[#FECACA] hover:bg-[#DC2626] hover:text-white'
+                            : 'border border-[#FCA5A5] text-[#DC2626] hover:bg-[#DC2626] hover:text-white'
+                      }`}
+                    >
+                      <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{item.isLive ? 'End Live' : 'Go Live'}</span>
                     </button>
                   ) : null}
 

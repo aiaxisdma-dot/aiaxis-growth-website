@@ -4,10 +4,12 @@ import {
   ArrowRight,
   ArrowUpRight,
   Calendar,
+  Clock,
   Images,
   MapPin,
   MessageSquare,
   Play,
+  Radio,
   X,
 } from 'lucide-react';
 import { STATIC_EVENTS } from '../../data/siteContent';
@@ -19,7 +21,10 @@ import {
   extractYouTubeId,
   filterVisibleEvents,
   formatEventDate,
+  getEventCountdown,
+  getEventLiveTarget,
   getEventPhotos,
+  isEventCurrentlyLive,
   sortEventsForPublic,
   type EventItem,
   type EventsTab,
@@ -46,6 +51,12 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
   const [activeTab, setActiveTab] = useState<EventsTab>('all');
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ title: string; photos: string[]; index: number } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const unsub = subscribeToPublicEvents(
@@ -233,11 +244,21 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
               {filteredEvents.map((event) => {
                 const isSingleFeature = filteredEvents.length === 1;
                 const isUpcoming = event.status === 'upcoming';
+                const isLiveNow = isEventCurrentlyLive(event);
+                const liveTarget = getEventLiveTarget(event);
+                const countdown =
+                  isUpcoming && !isLiveNow
+                    ? getEventCountdown(event.eventDate, event.location, new Date(nowMs))
+                    : null;
                 const photos = getEventPhotos(event);
                 const coverPhoto = photos[0] ?? '';
-                const videoId = extractYouTubeId(event.videoUrl);
-                const thumbUrl = buildYouTubeThumbUrl(event.videoUrl);
-                const embedUrl = buildYouTubeEmbedUrl(event.videoUrl);
+                const playableVideoUrl =
+                  isLiveNow && liveTarget.type === 'youtube-embed'
+                    ? liveTarget.url
+                    : event.videoUrl || (extractYouTubeId(event.liveUrl ?? '') ? event.liveUrl ?? '' : '');
+                const videoId = extractYouTubeId(playableVideoUrl);
+                const thumbUrl = buildYouTubeThumbUrl(playableVideoUrl);
+                const embedUrl = buildYouTubeEmbedUrl(playableVideoUrl);
                 const isPlaying = playingVideoId === event.id;
                 const formattedDate = formatEventDate(event.eventDate);
                 const whatsappHref = buildWhatsAppUrl(
@@ -330,22 +351,46 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                       <div className={isSingleFeature ? 'p-7 sm:p-10 lg:p-12 space-y-5' : 'p-6 sm:p-8 space-y-4'}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span
-                            className={`ax-index text-[10px] ${
-                              isUpcoming ? 'text-[#DFFA05]' : 'text-[#0037B1]'
+                            className={`inline-flex items-center gap-2 ax-index text-[10px] ${
+                              isLiveNow
+                                ? 'text-[#FCA5A5] font-bold'
+                                : isUpcoming
+                                  ? 'text-[#DFFA05]'
+                                  : 'text-[#0037B1]'
                             }`}
                           >
-                            {isUpcoming ? 'Upcoming' : 'Past'} · {EVENT_CATEGORY_LABELS[event.category]}
+                            {isLiveNow ? (
+                              <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
+                                <span className="ax-event-ping absolute inset-0 rounded-full bg-[#EF4444]" />
+                                <span className="relative h-2 w-2 rounded-full bg-[#DC2626]" />
+                              </span>
+                            ) : null}
+                            {isLiveNow ? 'LIVE NOW' : isUpcoming ? 'Upcoming' : 'Past'} · {EVENT_CATEGORY_LABELS[event.category]}
                           </span>
-                          {formattedDate ? (
-                            <span
-                              className={`inline-flex items-center gap-1.5 ax-index text-[10px] ${
-                                isUpcoming ? 'text-white/80' : 'text-[#5A667E]'
-                              }`}
-                            >
-                              <Calendar className="w-3 h-3" aria-hidden="true" />
-                              <span>{formattedDate}</span>
-                            </span>
-                          ) : null}
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {countdown ? (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ax-index text-[10px] ${
+                                  countdown.kind === 'hours' || countdown.kind === 'today'
+                                    ? 'bg-[#DFFA05] text-[#051635]'
+                                    : 'bg-white/12 text-white border border-white/20'
+                                }`}
+                              >
+                                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>{countdown.label}</span>
+                              </span>
+                            ) : null}
+                            {formattedDate ? (
+                              <span
+                                className={`inline-flex items-center gap-1.5 ax-index text-[10px] ${
+                                  isUpcoming ? 'text-white/80' : 'text-[#5A667E]'
+                                }`}
+                              >
+                                <Calendar className="w-3 h-3" aria-hidden="true" />
+                                <span>{formattedDate}</span>
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
 
                         <h2
@@ -406,7 +451,43 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                         isUpcoming ? 'border-white/15' : 'border-[#ECEFF5]'
                       }`}
                     >
-                      {isUpcoming ? (
+                      {isLiveNow ? (
+                        <>
+                          {liveTarget.type === 'external' ? (
+                            <a
+                              href={liveTarget.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="ax-cta-sheen inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors"
+                            >
+                              <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Join Live</span>
+                            </a>
+                          ) : liveTarget.type === 'youtube-embed' ? (
+                            <button
+                              type="button"
+                              onClick={() => setPlayingVideoId(event.id)}
+                              className="ax-cta-sheen inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#DC2626] text-white text-xs uppercase tracking-[0.08em] font-bold hover:bg-[#B91C1C] transition-colors"
+                            >
+                              <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{isPlaying ? 'Playing Live' : 'Join Live'}</span>
+                            </button>
+                          ) : null}
+                          <a
+                            href={whatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full border text-xs uppercase tracking-[0.08em] font-semibold transition-colors ${
+                              isUpcoming
+                                ? 'border-white/35 text-white hover:bg-white hover:text-[#051635]'
+                                : 'border-[#051635]/20 text-[#051635] hover:bg-[#051635] hover:text-white'
+                            }`}
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>WhatsApp</span>
+                          </a>
+                        </>
+                      ) : isUpcoming ? (
                         <>
                           {event.registrationUrl ? (
                             <a

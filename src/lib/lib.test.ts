@@ -16,11 +16,15 @@ import {
 import { filterPortfolioItems } from './filters';
 import {
   buildYouTubeEmbedUrl,
+  extractStartTimeFromText,
   extractYouTubeId,
   filterVisibleEvents,
   formatEventDate,
   getActiveUpcomingEvents,
   getActiveUpcomingSpotlight,
+  getEventCountdown,
+  getEventLiveTarget,
+  isEventCurrentlyLive,
   isEventDatePast,
   isSafeHttpsUrl,
   isSafeMediaUrl,
@@ -142,6 +146,7 @@ test('event URL safety and YouTube parsing block unsafe schemes', () => {
   assert.equal(extractYouTubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(extractYouTubeId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(extractYouTubeId('https://youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeId('https://www.youtube.com/live/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(extractYouTubeId('https://evil.example.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(
     buildYouTubeEmbedUrl('https://youtu.be/dQw4w9WgXcQ'),
@@ -239,6 +244,76 @@ test('event filtering, date formatting, and spotlight expiry work deterministica
   assert.deepEqual(
     getActiveUpcomingEvents(multiple, '2027-01-01').map((e) => e.id),
     ['u-sooner', 'u-next']
+  );
+
+  const liveEvent: EventItem = {
+    id: 'u-live',
+    title: 'Live Q&A Session',
+    category: 'workshop',
+    status: 'upcoming',
+    eventDate: '2027-04-10',
+    location: 'Online · YouTube Live',
+    summary: 'Currently streaming live.',
+    imageUrl: '',
+    galleryUrls: [],
+    videoUrl: '',
+    isLive: true,
+    liveUrl: 'https://www.youtube.com/live/dQw4w9WgXcQ',
+    registrationUrl: '',
+  };
+  const zoomLiveEvent: EventItem = {
+    ...liveEvent,
+    id: 'u-zoom',
+    liveUrl: 'https://zoom.us/j/1234567890',
+  };
+  const emptyLiveEvent: EventItem = {
+    ...liveEvent,
+    id: 'u-live-empty',
+    liveUrl: '',
+    videoUrl: '',
+  };
+
+  assert.equal(isEventCurrentlyLive(liveEvent), true);
+  assert.equal(isEventCurrentlyLive(zoomLiveEvent), true);
+  assert.equal(isEventCurrentlyLive(emptyLiveEvent), false);
+  assert.equal(getEventLiveTarget(liveEvent).type, 'youtube-embed');
+  assert.equal(getEventLiveTarget(zoomLiveEvent).type, 'external');
+  assert.equal(getEventLiveTarget(emptyLiveEvent).type, 'none');
+  assert.equal(getActiveUpcomingEvents([...multiple, liveEvent], '2027-01-01')[0]?.id, 'u-live');
+
+  assert.deepEqual(extractStartTimeFromText('11:00 AM – 4:00 PM · AiAxis Office'), {
+    hour24: 11,
+    minute: 0,
+  });
+  assert.deepEqual(extractStartTimeFromText('2:30 PM Online'), {
+    hour24: 14,
+    minute: 30,
+  });
+  assert.equal(extractStartTimeFromText('AiAxis HQ'), null);
+
+  assert.deepEqual(
+    getEventCountdown('2027-01-06', '11:00 AM', new Date(2027, 0, 1, 9, 0)),
+    { label: 'In 5 Days', kind: 'days' }
+  );
+  assert.deepEqual(
+    getEventCountdown('2027-01-02', '11:00 AM', new Date(2027, 0, 1, 9, 0)),
+    { label: 'Tomorrow', kind: 'tomorrow' }
+  );
+  assert.deepEqual(
+    getEventCountdown('2027-01-02', '11:00 AM – 4:00 PM', new Date(2027, 0, 2, 6, 48)),
+    { label: '04h : 12m left', kind: 'hours' }
+  );
+  assert.deepEqual(
+    getEventCountdown('2027-01-02', '11:00 AM', new Date(2027, 0, 2, 10, 35)),
+    { label: '25m left', kind: 'hours' }
+  );
+  assert.deepEqual(
+    getEventCountdown('2027-01-02', '11:00 AM', new Date(2027, 0, 2, 12, 0)),
+    { label: 'Today', kind: 'today' }
+  );
+  assert.equal(
+    getEventCountdown('2026-12-30', '11:00 AM', new Date(2027, 0, 1, 9, 0)),
+    null
   );
 });
 

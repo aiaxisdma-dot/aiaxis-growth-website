@@ -81,6 +81,8 @@ service cloud.firestore {
           && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 500))
         ))
         && (!('videoUrl' in data) || isSafeOptionalHttps(data.videoUrl))
+        && (!('isLive' in data) || data.isLive is bool)
+        && (!('liveUrl' in data) || isSafeOptionalHttps(data.liveUrl))
         && (!('registrationUrl' in data) || isSafeOptionalHttps(data.registrationUrl))
         && data.createdAt is timestamp;
     }
@@ -97,6 +99,8 @@ service cloud.firestore {
           'imageUrl',
           'galleryUrls',
           'videoUrl',
+          'isLive',
+          'liveUrl',
           'registrationUrl',
           'createdAt'
         ])
@@ -116,6 +120,8 @@ service cloud.firestore {
           'imageUrl',
           'galleryUrls',
           'videoUrl',
+          'isLive',
+          'liveUrl',
           'registrationUrl',
           'createdAt',
           'updatedAt'
@@ -184,6 +190,8 @@ service cloud.firestore {
           'imageUrl',
           'galleryUrls',
           'videoUrl',
+          'isLive',
+          'liveUrl',
           'registrationUrl',
           'updatedAt'
         ]);

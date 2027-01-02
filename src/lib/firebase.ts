@@ -301,6 +301,8 @@ export interface EventMutationInput {
   imageUrl?: string;
   galleryUrls?: string[];
   videoUrl?: string;
+  isLive?: boolean;
+  liveUrl?: string;
   registrationUrl?: string;
 }
 
@@ -322,6 +324,8 @@ function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
 
   const imageUrl = typeof raw.imageUrl === 'string' && isSafeMediaUrl(raw.imageUrl) ? raw.imageUrl : '';
   const videoUrl = typeof raw.videoUrl === 'string' && isSafeHttpsUrl(raw.videoUrl) ? raw.videoUrl : '';
+  const liveUrl = typeof raw.liveUrl === 'string' && isSafeHttpsUrl(raw.liveUrl) ? raw.liveUrl : '';
+  const isLive = raw.isLive === true;
   const registrationUrl =
     typeof raw.registrationUrl === 'string' && isSafeHttpsUrl(raw.registrationUrl)
       ? raw.registrationUrl
@@ -338,6 +342,8 @@ function mapEventDoc(id: string, raw: Record<string, unknown>): EventItem {
     imageUrl,
     galleryUrls,
     videoUrl,
+    isLive,
+    liveUrl,
     registrationUrl,
     source: 'live',
     createdAtMs: getMillis((raw.createdAt as Timestamp | undefined) ?? null),
@@ -351,6 +357,8 @@ function sanitizeEventPayload(input: EventMutationInput) {
   const location = (input.location ?? '').trim();
   const imageUrl = (input.imageUrl ?? '').trim();
   const videoUrl = (input.videoUrl ?? '').trim();
+  const liveUrl = (input.liveUrl ?? '').trim();
+  const isLive = Boolean(input.isLive);
   const registrationUrl = (input.registrationUrl ?? '').trim();
   const galleryUrls = (input.galleryUrls ?? [])
     .map((u) => u.trim())
@@ -378,6 +386,12 @@ function sanitizeEventPayload(input: EventMutationInput) {
   if (videoUrl && !isSafeHttpsUrl(videoUrl)) {
     throw new Error('Video URL must start with https://.');
   }
+  if (liveUrl && !isSafeHttpsUrl(liveUrl)) {
+    throw new Error('Live link must start with https://.');
+  }
+  if (liveUrl.length > 500) {
+    throw new Error('Live link must be under 500 characters.');
+  }
   if (registrationUrl && !isSafeHttpsUrl(registrationUrl)) {
     throw new Error('Registration link must start with https://.');
   }
@@ -392,6 +406,8 @@ function sanitizeEventPayload(input: EventMutationInput) {
     imageUrl,
     galleryUrls,
     videoUrl,
+    isLive,
+    liveUrl,
     registrationUrl,
   };
 }

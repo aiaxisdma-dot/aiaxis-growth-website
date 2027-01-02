@@ -294,6 +294,53 @@
   animation: axStepSwap 360ms var(--ax-ease) both;
 }
 
+@keyframes axCtaSheen {
+  0%,
+  72% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.ax-cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.ax-cta-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-140%) skewX(-18deg);
+  animation: axCtaSheen 4.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes axEventPing {
+  0% {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+  75%,
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.ax-event-ping {
+  animation: axEventPing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -304,7 +351,9 @@
   .ax-orbit-ccw,
   .ax-orbit-pulse,
   .ax-orbit-progress,
-  .ax-step-swap {
+  .ax-step-swap,
+  .ax-event-ping,
+  .ax-cta-sheen::after {
     animation: none;
   }
   *,

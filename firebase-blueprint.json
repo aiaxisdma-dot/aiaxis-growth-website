@@ -91,6 +91,15 @@
           "description": "Optional HTTPS YouTube video URL for fast click-to-play embeds.",
           "maxLength": 500
         },
+        "isLive": {
+          "type": "boolean",
+          "description": "Optional flag toggled by admin while an event or workshop is actively streaming live."
+        },
+        "liveUrl": {
+          "type": "string",
+          "description": "Optional HTTPS livestream or meeting link (YouTube Live, Zoom, Google Meet, Facebook Live).",
+          "maxLength": 500
+        },
         "registrationUrl": {
           "type": "string",
           "description": "Optional HTTPS external registration form link.",
