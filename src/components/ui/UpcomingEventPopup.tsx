@@ -7,6 +7,7 @@ import {
   formatEventDate,
   getEventCountdown,
   getEventLiveTarget,
+  getEventScheduleState,
   isEventCurrentlyLive,
   isSafeMediaUrl,
   type EventItem,
@@ -80,11 +81,15 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
 
   if (!event || !open) return null;
 
+  const now = new Date(nowMs);
   const formattedDate = formatEventDate(event.eventDate);
   const hasPhoto = Boolean(event.imageUrl && isSafeMediaUrl(event.imageUrl));
   const isLiveNow = isEventCurrentlyLive(event);
+  const scheduleState = getEventScheduleState(event.eventDate, event.location, now);
+  const isInProgress = !isLiveNow && scheduleState === 'in-progress';
+  const isGreenActive = isLiveNow || isInProgress;
   const liveTarget = getEventLiveTarget(event);
-  const countdown = isLiveNow ? null : getEventCountdown(event.eventDate, event.location, new Date(nowMs));
+  const countdown = isGreenActive ? null : getEventCountdown(event.eventDate, event.location, now);
   const whatsappHref = buildWhatsAppUrl(
     `Hello AiAxis, I would like to reserve a seat for "${event.title}"${formattedDate ? ` (${formattedDate})` : ''}.`
   );
@@ -143,26 +148,31 @@ export function UpcomingEventPopup({ event, onNavigate }: UpcomingEventPopupProp
   const statusBadge = (
     <span
       className={`inline-flex items-center gap-2 ax-index text-[10px] ${
-        isLiveNow ? 'text-[#86EFAC] font-bold' : 'text-white'
+        isGreenActive ? 'text-[#86EFAC] font-bold' : 'text-white'
       }`}
     >
       <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
         <span
           className={`ax-event-ping absolute inset-0 rounded-full ${
-            isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+            isGreenActive ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
           }`}
         />
         <span
           className={`relative h-2 w-2 rounded-full ${
-            isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+            isGreenActive ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
           }`}
         />
       </span>
-      {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
+      {isLiveNow ? 'LIVE NOW' : isInProgress ? 'Happening Now' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
     </span>
   );
 
-  const countdownBadge = countdown ? (
+  const countdownBadge = isInProgress ? (
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap bg-[#16A34A]/25 text-[#BBF7D0] border border-[#22C55E]/50">
+      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+      <span>In Session</span>
+    </span>
+  ) : countdown ? (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap ${
         countdown.kind === 'hours' || countdown.kind === 'today'

@@ -17,13 +17,16 @@ import { filterPortfolioItems } from './filters';
 import {
   buildYouTubeEmbedUrl,
   extractStartTimeFromText,
+  extractTimeRangeFromText,
   extractYouTubeId,
   filterVisibleEvents,
   formatEventDate,
   getActiveUpcomingEvents,
   getActiveUpcomingSpotlight,
+  getEffectiveEventStatus,
   getEventCountdown,
   getEventLiveTarget,
+  getEventScheduleState,
   isEventCurrentlyLive,
   isEventDatePast,
   isSafeHttpsUrl,
@@ -307,9 +310,47 @@ test('event filtering, date formatting, and spotlight expiry work deterministica
     getEventCountdown('2027-01-02', '11:00 AM', new Date(2027, 0, 2, 10, 35)),
     { label: '25m left', kind: 'hours' }
   );
-  assert.deepEqual(
-    getEventCountdown('2027-01-02', '11:00 AM', new Date(2027, 0, 2, 12, 0)),
-    { label: 'Today', kind: 'today' }
+  assert.deepEqual(extractTimeRangeFromText('11:00 AM – 4:00 PM · AiAxis Office'), {
+    start: { hour24: 11, minute: 0 },
+    end: { hour24: 16, minute: 0 },
+  });
+  assert.equal(
+    getEventScheduleState('2027-01-02', '11:00 AM – 4:00 PM', new Date(2027, 0, 2, 10, 30)),
+    'upcoming'
+  );
+  assert.equal(
+    getEventScheduleState('2027-01-02', '11:00 AM – 4:00 PM', new Date(2027, 0, 2, 13, 15)),
+    'in-progress'
+  );
+  assert.equal(
+    getEventScheduleState('2027-01-02', '11:00 AM – 4:00 PM', new Date(2027, 0, 2, 17, 46)),
+    'ended'
+  );
+
+  const timedWorkshop: EventItem = {
+    id: 'ws-timed',
+    title: 'Timed Workshop',
+    category: 'workshop',
+    status: 'upcoming',
+    eventDate: '2027-01-02',
+    location: '11:00 AM – 4:00 PM · HQ',
+    summary: 'On-site session.',
+    imageUrl: '',
+    galleryUrls: [],
+    videoUrl: '',
+    registrationUrl: '',
+  };
+  assert.equal(getEffectiveEventStatus(timedWorkshop, new Date(2027, 0, 2, 17, 46)), 'past');
+  assert.equal(getActiveUpcomingEvents([timedWorkshop], undefined, new Date(2027, 0, 2, 17, 46)).length, 0);
+  assert.equal(getActiveUpcomingEvents([timedWorkshop], undefined, new Date(2027, 0, 2, 12, 30)).length, 1);
+
+  assert.equal(
+    getEventCountdown('2027-01-02', '11:00 AM – 4:00 PM', new Date(2027, 0, 2, 12, 0)),
+    null
+  );
+  assert.equal(
+    getEventCountdown('2027-01-02', '11:00 AM – 4:00 PM', new Date(2027, 0, 2, 17, 46)),
+    null
   );
   assert.equal(
     getEventCountdown('2026-12-30', '11:00 AM', new Date(2027, 0, 1, 9, 0)),

@@ -69,7 +69,13 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const [reviewSuccess, setReviewSuccess] = useState<boolean>(false);
   const [activeReviewSlide, setActiveReviewSlide] = useState<number>(0);
   const [publicEvents, setPublicEvents] = useState<EventItem[]>([]);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const reviewsTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     void testConnection();
@@ -95,7 +101,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
     };
   }, []);
 
-  const activeUpcomingEvents = getActiveUpcomingEvents([...publicEvents, ...STATIC_EVENTS]);
+  const activeUpcomingEvents = getActiveUpcomingEvents(
+    [...publicEvents, ...STATIC_EVENTS],
+    undefined,
+    new Date(nowMs)
+  );
   const upcomingSpotlight = activeUpcomingEvents[0] ?? null;
 
   const displayedReviews: ClientReviewSlot[] = (() => {

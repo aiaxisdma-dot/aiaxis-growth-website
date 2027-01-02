@@ -16,6 +16,7 @@ import {
   formatEventDate,
   getEventCountdown,
   getEventLiveTarget,
+  getEventScheduleState,
   isEventCurrentlyLive,
   isSafeMediaUrl,
   type EventItem,
@@ -52,10 +53,14 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
   const dayNum = dateParts ? dateParts[3] : '';
   const yearNum = dateParts ? dateParts[1] : '';
 
+  const now = new Date(nowMs);
   const hasPoster = Boolean(event.imageUrl && isSafeMediaUrl(event.imageUrl));
   const isLiveNow = isEventCurrentlyLive(event);
+  const scheduleState = getEventScheduleState(event.eventDate, event.location, now);
+  const isInProgress = !isLiveNow && scheduleState === 'in-progress';
+  const isGreenActive = isLiveNow || isInProgress;
   const liveTarget = getEventLiveTarget(event);
-  const countdown = isLiveNow ? null : getEventCountdown(event.eventDate, event.location, new Date(nowMs));
+  const countdown = isGreenActive ? null : getEventCountdown(event.eventDate, event.location, now);
   const waHref = buildWhatsAppUrl(
     `Hello AiAxis, I would like to reserve a seat for "${event.title}"${formattedDate ? ` (${formattedDate})` : ''}.`
   );
@@ -99,24 +104,29 @@ export function UpcomingEventSpotlight({ events, onNavigate }: UpcomingEventSpot
               <div className="flex flex-wrap items-center gap-2.5">
                 <span
                   className={`inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] ${
-                    isLiveNow ? 'text-[#15803D] font-bold' : 'text-[#0037B1]'
+                    isGreenActive ? 'text-[#15803D] font-bold' : 'text-[#0037B1]'
                   }`}
                 >
                   <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
                     <span
                       className={`ax-event-ping absolute inset-0 rounded-full ${
-                        isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                        isGreenActive ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
                       }`}
                     />
                     <span
                       className={`relative h-2 w-2 rounded-full ${
-                        isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                        isGreenActive ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
                       }`}
                     />
                   </span>
-                  {isLiveNow ? 'LIVE NOW' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
+                  {isLiveNow ? 'LIVE NOW' : isInProgress ? 'Happening Now' : 'Upcoming'} · {EVENT_CATEGORY_LABELS[event.category]}
                 </span>
-                {countdown ? (
+                {isInProgress ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
+                    <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>In Session</span>
+                  </span>
+                ) : countdown ? (
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] ${
                       countdown.kind === 'hours' || countdown.kind === 'today'

@@ -135,12 +135,22 @@ export interface EventCountdown {
   kind: 'days' | 'tomorrow' | 'hours' | 'today';
 }
 
-export function extractStartTimeFromText(text: string): { hour24: number; minute: number } | null {
-  const match = text.match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
-  if (!match) return null;
-  let hour = Number(match[1]);
-  const minute = Number(match[2]);
-  const meridiem = match[3].toUpperCase();
+export type EventScheduleState = 'upcoming' | 'in-progress' | 'ended' | 'unknown';
+
+export interface EventTimePoint {
+  hour24: number;
+  minute: number;
+}
+
+export interface EventTimeRange {
+  start: EventTimePoint;
+  end: EventTimePoint | null;
+}
+
+function parseClockToken(hourRaw: string, minuteRaw: string, meridiemRaw: string): EventTimePoint | null {
+  let hour = Number(hourRaw);
+  const minute = Number(minuteRaw);
+  const meridiem = meridiemRaw.toUpperCase();
   if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
   if (meridiem === 'AM') {
     hour = hour === 12 ? 0 : hour;
@@ -148,6 +158,81 @@ export function extractStartTimeFromText(text: string): { hour24: number; minute
     hour = hour === 12 ? 12 : hour + 12;
   }
   return { hour24: hour, minute };
+}
+
+export function extractTimeRangeFromText(text: string): EventTimeRange | null {
+  const rangeMatch = text.match(
+    /\b(\d{1,2}):(\d{2})\s*(AM|PM)\s*(?:[-–—]|\bto\b)\s*(\d{1,2}):(\d{2})\s*(AM|PM)\b/i
+  );
+  if (rangeMatch) {
+    const start = parseClockToken(rangeMatch[1], rangeMatch[2], rangeMatch[3]);
+    const end = parseClockToken(rangeMatch[4], rangeMatch[5], rangeMatch[6]);
+    if (start) {
+      return { start, end };
+    }
+  }
+  const single = extractStartTimeFromText(text);
+  return single ? { start: single, end: null } : null;
+}
+
+export function extractStartTimeFromText(text: string): EventTimePoint | null {
+  const match = text.match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
+  if (!match) return null;
+  return parseClockToken(match[1], match[2], match[3]);
+}
+
+export function getEventScheduleState(
+  eventDate: string,
+  location = '',
+  now: Date = new Date()
+): EventScheduleState {
+  const value = eventDate.trim();
+  const match = value.match(ISO_DATE_PATTERN);
+  if (!match) return 'unknown';
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  const nowDayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const eventDayUtc = Date.UTC(year, month - 1, day);
+  const diffDays = Math.round((eventDayUtc - nowDayUtc) / 86_400_000);
+
+  if (diffDays < 0) return 'ended';
+  if (diffDays > 0) return 'upcoming';
+
+  const range = extractTimeRangeFromText(location);
+  if (!range) return 'in-progress';
+
+  const startLocal = new Date(year, month - 1, day, range.start.hour24, range.start.minute, 0, 0);
+  if (now.getTime() < startLocal.getTime()) {
+    return 'upcoming';
+  }
+
+  if (range.end) {
+    let endLocal = new Date(year, month - 1, day, range.end.hour24, range.end.minute, 0, 0);
+    if (endLocal.getTime() <= startLocal.getTime()) {
+      endLocal = new Date(endLocal.getTime() + 86_400_000);
+    }
+    if (now.getTime() >= endLocal.getTime()) {
+      return 'ended';
+    }
+  }
+
+  return 'in-progress';
+}
+
+export function isEventAutoEnded(item: EventItem, now: Date = new Date()): boolean {
+  if (isEventCurrentlyLive(item)) return false;
+  return getEventScheduleState(item.eventDate, item.location, now) === 'ended';
+}
+
+export function getEffectiveEventStatus(item: EventItem, now: Date = new Date()): EventStatus {
+  if (item.status === 'hidden') return 'hidden';
+  if (item.status === 'upcoming' && isEventAutoEnded(item, now)) {
+    return 'past';
+  }
+  return item.status;
 }
 
 export function getEventCountdown(
@@ -175,7 +260,11 @@ export function getEventCountdown(
     return { label: 'Tomorrow', kind: 'tomorrow' };
   }
 
-  // Same calendar day: compute hours/minutes remaining if a start time exists
+  const scheduleState = getEventScheduleState(eventDate, location, now);
+  if (scheduleState === 'ended') {
+    return null;
+  }
+
   const parsedTime = extractStartTimeFromText(location);
   if (!parsedTime) {
     return { label: 'Today', kind: 'today' };
@@ -184,7 +273,7 @@ export function getEventCountdown(
   const targetLocal = new Date(year, month - 1, day, parsedTime.hour24, parsedTime.minute, 0, 0);
   const diffMs = targetLocal.getTime() - now.getTime();
   if (diffMs <= 0) {
-    return { label: 'Today', kind: 'today' };
+    return null;
   }
 
   const totalMinutes = Math.ceil(diffMs / 60_000);
@@ -232,13 +321,18 @@ export function getEventLiveTarget(item: EventItem): {
   return { type: 'none', url: '' };
 }
 
-export function filterVisibleEvents(events: EventItem[], tab: EventsTab): EventItem[] {
+export function filterVisibleEvents(
+  events: EventItem[],
+  tab: EventsTab,
+  now?: Date
+): EventItem[] {
   const publicItems = events.filter((item) => item.status !== 'hidden');
+  const statusOf = (item: EventItem) => (now ? getEffectiveEventStatus(item, now) : item.status);
   switch (tab) {
     case 'upcoming':
-      return publicItems.filter((item) => item.status === 'upcoming');
+      return publicItems.filter((item) => statusOf(item) === 'upcoming');
     case 'past':
-      return publicItems.filter((item) => item.status === 'past' && item.category !== 'video');
+      return publicItems.filter((item) => statusOf(item) === 'past' && item.category !== 'video');
     case 'videos':
       return publicItems.filter(
         (item) =>
@@ -252,17 +346,20 @@ export function filterVisibleEvents(events: EventItem[], tab: EventsTab): EventI
   }
 }
 
-export function sortEventsForPublic(events: EventItem[]): EventItem[] {
+export function sortEventsForPublic(events: EventItem[], now?: Date): EventItem[] {
+  const statusOf = (item: EventItem) => (now ? getEffectiveEventStatus(item, now) : item.status);
   return [...events].sort((a, b) => {
     const aLive = isEventCurrentlyLive(a) ? 0 : 1;
     const bLive = isEventCurrentlyLive(b) ? 0 : 1;
     if (aLive !== bLive) return aLive - bLive;
 
-    const aUpcoming = a.status === 'upcoming' ? 0 : 1;
-    const bUpcoming = b.status === 'upcoming' ? 0 : 1;
+    const aStatus = statusOf(a);
+    const bStatus = statusOf(b);
+    const aUpcoming = aStatus === 'upcoming' ? 0 : 1;
+    const bUpcoming = bStatus === 'upcoming' ? 0 : 1;
     if (aUpcoming !== bUpcoming) return aUpcoming - bUpcoming;
 
-    if (a.status === 'upcoming' && b.status === 'upcoming') {
+    if (aStatus === 'upcoming' && bStatus === 'upcoming') {
       if (a.eventDate && b.eventDate) return a.eventDate.localeCompare(b.eventDate);
       if (a.eventDate) return -1;
       if (b.eventDate) return 1;
@@ -273,18 +370,28 @@ export function sortEventsForPublic(events: EventItem[]): EventItem[] {
   });
 }
 
-export function getActiveUpcomingEvents(events: EventItem[], todayIso?: string): EventItem[] {
+export function getActiveUpcomingEvents(
+  events: EventItem[],
+  todayIso?: string,
+  now: Date = new Date()
+): EventItem[] {
   return sortEventsForPublic(
-    events.filter(
-      (item) =>
-        item.status === 'upcoming' &&
-        (isEventCurrentlyLive(item) || !isEventDatePast(item.eventDate, todayIso))
-    )
+    events.filter((item) => {
+      if (item.status !== 'upcoming') return false;
+      if (isEventCurrentlyLive(item)) return true;
+      if (todayIso) return !isEventDatePast(item.eventDate, todayIso);
+      return !isEventAutoEnded(item, now);
+    }),
+    todayIso ? undefined : now
   );
 }
 
-export function getActiveUpcomingSpotlight(events: EventItem[], todayIso?: string): EventItem | null {
-  return getActiveUpcomingEvents(events, todayIso)[0] ?? null;
+export function getActiveUpcomingSpotlight(
+  events: EventItem[],
+  todayIso?: string,
+  now: Date = new Date()
+): EventItem | null {
+  return getActiveUpcomingEvents(events, todayIso, now)[0] ?? null;
 }
 
 export function getEventPhotos(item: EventItem): string[] {

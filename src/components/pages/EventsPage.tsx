@@ -22,9 +22,11 @@ import {
   extractYouTubeId,
   filterVisibleEvents,
   formatEventDate,
+  getEffectiveEventStatus,
   getEventCountdown,
   getEventLiveTarget,
   getEventPhotos,
+  getEventScheduleState,
   isEventCurrentlyLive,
   sortEventsForPublic,
   type EventItem,
@@ -93,27 +95,29 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightbox]);
 
+  const nowDate = useMemo(() => new Date(nowMs), [nowMs]);
+
   const allEvents = useMemo(() => {
     const staticNormalized = STATIC_EVENTS.map((item) => ({ ...item, source: 'static' as const }));
-    return sortEventsForPublic([...liveEvents, ...staticNormalized]);
-  }, [liveEvents]);
+    return sortEventsForPublic([...liveEvents, ...staticNormalized], nowDate);
+  }, [liveEvents, nowDate]);
 
   const filteredEvents = useMemo(
-    () => filterVisibleEvents(allEvents, activeTab),
-    [allEvents, activeTab]
+    () => filterVisibleEvents(allEvents, activeTab, nowDate),
+    [allEvents, activeTab, nowDate]
   );
 
   const upcomingCount = useMemo(
-    () => filterVisibleEvents(allEvents, 'upcoming').length,
-    [allEvents]
+    () => filterVisibleEvents(allEvents, 'upcoming', nowDate).length,
+    [allEvents, nowDate]
   );
   const pastCount = useMemo(
-    () => filterVisibleEvents(allEvents, 'past').length,
-    [allEvents]
+    () => filterVisibleEvents(allEvents, 'past', nowDate).length,
+    [allEvents, nowDate]
   );
   const videoCount = useMemo(
-    () => filterVisibleEvents(allEvents, 'videos').length,
-    [allEvents]
+    () => filterVisibleEvents(allEvents, 'videos', nowDate).length,
+    [allEvents, nowDate]
   );
 
   const getTabCount = (tab: EventsTab): number => {
@@ -244,12 +248,16 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
             >
               {filteredEvents.map((event) => {
                 const isSingleFeature = filteredEvents.length === 1;
-                const isUpcoming = event.status === 'upcoming';
+                const effectiveStatus = getEffectiveEventStatus(event, nowDate);
+                const isUpcoming = effectiveStatus === 'upcoming';
                 const isLiveNow = isEventCurrentlyLive(event);
+                const scheduleState = getEventScheduleState(event.eventDate, event.location, nowDate);
+                const isInProgress = isUpcoming && !isLiveNow && scheduleState === 'in-progress';
+                const isGreenActive = isLiveNow || isInProgress;
                 const liveTarget = getEventLiveTarget(event);
                 const countdown =
-                  isUpcoming && !isLiveNow
-                    ? getEventCountdown(event.eventDate, event.location, new Date(nowMs))
+                  isUpcoming && !isGreenActive
+                    ? getEventCountdown(event.eventDate, event.location, nowDate)
                     : null;
                 const photos = getEventPhotos(event);
                 const coverPhoto = photos[0] ?? '';
@@ -365,7 +373,7 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                           <div className="flex flex-wrap items-center gap-2.5">
                             <span
                               className={`inline-flex items-center gap-2 ax-index text-[10px] sm:text-[11px] ${
-                                isLiveNow
+                                isGreenActive
                                   ? isUpcoming
                                     ? 'text-[#86EFAC] font-bold'
                                     : 'text-[#15803D] font-bold'
@@ -374,23 +382,35 @@ export function EventsPage({ onNavigate }: EventsPageProps) {
                                     : 'text-[#0037B1]'
                               }`}
                             >
-                              {isLiveNow || isUpcoming ? (
+                              {isGreenActive || isUpcoming ? (
                                 <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden="true">
                                   <span
                                     className={`ax-event-ping absolute inset-0 rounded-full ${
-                                      isLiveNow ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                                      isGreenActive ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
                                     }`}
                                   />
                                   <span
                                     className={`relative h-2 w-2 rounded-full ${
-                                      isLiveNow ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                                      isGreenActive ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
                                     }`}
                                   />
                                 </span>
                               ) : null}
-                              {isLiveNow ? 'LIVE NOW' : isUpcoming ? 'Upcoming' : 'Past'} · {EVENT_CATEGORY_LABELS[event.category]}
+                              {isLiveNow
+                                ? 'LIVE NOW'
+                                : isInProgress
+                                  ? 'Happening Now'
+                                  : isUpcoming
+                                    ? 'Upcoming'
+                                    : 'Past'}{' '}
+                              · {EVENT_CATEGORY_LABELS[event.category]}
                             </span>
-                            {countdown ? (
+                            {isInProgress ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap bg-[#16A34A]/25 text-[#BBF7D0] border border-[#22C55E]/50">
+                                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>In Session</span>
+                              </span>
+                            ) : countdown ? (
                               <span
                                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ax-index text-[10px] whitespace-nowrap ${
                                   countdown.kind === 'hours' || countdown.kind === 'today'
